@@ -457,7 +457,7 @@ PanelWindow {
     Region {
       id: plateBlur
 
-      // Keep the compositor's integer blur region inside the antialiased edge.
+      // Keep the integer blur boundary under the antialiased outline.
       x: Math.ceil(body.x) - backdrop.leftEdge + 1
       y: Math.ceil(body.y) - backdrop.topEdge + 1
       width: Math.max(0, Math.floor(body.x + body.width) - backdrop.leftEdge - x - 1)
@@ -580,12 +580,14 @@ PanelWindow {
     Rectangle {
       id: plate
 
+      readonly property bool roundedGlass: radius > 0 && window.backgroundBlurOpacity > 0
+
       objectName: "dockPlate"
       anchors.fill: parent
       color: Util.alpha(Commons.Color.background, window.backgroundTintOpacity)
-      // Keep the existing outline at the default and fade it out with the background.
-      border.color: Util.alpha(Commons.Color.foreground, 0.14 * Math.min(1, window.backgroundOpacity / 0.9))
-      border.width: Math.min(1, Style.normalBorderWidth)
+      border.color: roundedGlass ? Util.alpha(Qt.darker(Commons.Color.background, 1.25), window.backgroundBlurOpacity * 0.5)
+        : Util.alpha(Commons.Color.foreground, 0.14 * Math.min(1, window.backgroundOpacity / 0.9))
+      border.width: roundedGlass ? 2 : Math.min(1, Style.normalBorderWidth)
       radius: window.dock?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
       antialiasing: true

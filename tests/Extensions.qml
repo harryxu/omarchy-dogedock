@@ -1206,8 +1206,9 @@ ShellRoot {
       if (dock.backgroundStyle !== "blur") return false
       var region = extensionWindow.backgroundBlurRegion
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
-      expect(region && region.width < plate.width && region.height < plate.height && region.radius > 0,
-        "Manual blur should request only an inset, rounded area of the visible Dock")
+      expect(region && region.radius > 0 && region.radius < plate.radius && region.width < plate.width
+        && region.height < plate.height && plate.border.width === 2,
+        "The two-pixel rounded outline should cover the inset blur boundary")
       var blurAt65 = extensionWindow.backgroundBlurOpacity
       expect(blurAt65 > 0.8 && plate.color.a < 0.2,
         "Frosted glass should soften fine detail while letting the blurred backdrop show through")
