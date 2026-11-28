@@ -8,6 +8,7 @@ Item {
 
   required property url source
 
+  // Sample above the display size to locate the artwork even at small Dock sizes.
   readonly property int sampleSize: 144
   property var bounds
   readonly property var placement: Geometry.placement(bounds, sampleSize, width)

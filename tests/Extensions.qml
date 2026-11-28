@@ -319,6 +319,15 @@ ShellRoot {
         "The longest side should fill the icon while the artwork is centered")
       return true
     }},
+    { name: "draw the nine squares of the Dock's Apps icon", run: function() {
+      var glyph = findNamedObject(extensionWindow.contentItem, "dockAppsGlyph")
+      expect(glyph, "The Dock should have an Apps icon")
+      var squares = glyph.children.filter(function(item) { return item.color !== undefined })
+      expect(squares.length === 9 && squares.every(function(square) {
+        return square.visible && square.width > 0 && square.height > 0 && square.color.a > 0
+      }), "The Dock's Apps icon should contain nine visible squares. Found " + squares.length)
+      return true
+    }},
     { name: "search, select and launch through the app grid", run: function() {
       expect(Commons.IpcRegistry.call("omarchy.dock", "apps", []).ran, "The existing apps IPC should be registered")
       expect(shellApi.toggledMenu.join(",") === "harryxu.dogedock,{}" && launcher.opened,

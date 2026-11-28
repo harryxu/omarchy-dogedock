@@ -162,6 +162,9 @@ BorderSurface {
   component ScrollHint: Rectangle {
     id: hint
 
+    // Scroll one row on press, then repeat while the pointer stays down.
+    readonly property int repeatStartDelayMs: 320
+    readonly property int repeatIntervalMs: 85
     property int direction: 1
     property bool held: false
 
@@ -185,6 +188,11 @@ BorderSurface {
     Shape {
       id: arrow
 
+      // Inset the chevron in its square and set the height of its shoulders and tip.
+      readonly property real chevronInset: 0.25
+      readonly property real chevronShoulder: 0.4
+      readonly property real chevronTip: 0.65
+
       anchors.centerIn: parent
       width: hint.height
       height: width
@@ -197,11 +205,11 @@ BorderSurface {
         fillColor: "transparent"
         capStyle: ShapePath.RoundCap
         joinStyle: ShapePath.RoundJoin
-        startX: arrow.width * 0.25
-        startY: arrow.height * 0.4
+        startX: arrow.width * arrow.chevronInset
+        startY: arrow.height * arrow.chevronShoulder
 
-        PathLine { x: arrow.width * 0.5; y: arrow.height * 0.65 }
-        PathLine { x: arrow.width * 0.75; y: arrow.height * 0.4 }
+        PathLine { x: arrow.width / 2; y: arrow.height * arrow.chevronTip }
+        PathLine { x: arrow.width * (1 - arrow.chevronInset); y: arrow.height * arrow.chevronShoulder }
       }
     }
 
@@ -211,7 +219,7 @@ BorderSurface {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      pressAndHoldInterval: 320
+      pressAndHoldInterval: hint.repeatStartDelayMs
       onPressed: hint.scroll()
       onPressAndHold: hint.held = true
       onReleased: hint.held = false
@@ -219,7 +227,7 @@ BorderSurface {
     }
 
     Timer {
-      interval: 85
+      interval: hint.repeatIntervalMs
       repeat: true
       running: hint.visible && hint.held
       onTriggered: hint.scroll()
@@ -231,6 +239,8 @@ BorderSurface {
 
     property string text: ""
     property string iconName: ""
+    // Keep unavailable actions legible at reduced emphasis.
+    readonly property real disabledTextOpacity: 0.5
     signal triggered()
 
     width: parent ? parent.width : 0
@@ -261,7 +271,7 @@ BorderSurface {
       textFormat: Text.PlainText
       text: row.text
       color: Commons.Color.popups.text
-      opacity: row.enabled ? 1 : 0.5
+      opacity: row.enabled ? 1 : row.disabledTextOpacity
       font.family: Style.font.family
       font.pixelSize: Style.font.body
     }

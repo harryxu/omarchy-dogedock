@@ -32,11 +32,23 @@ Item {
   property int selectedIndex: 0
   property var apps: []
 
+  // Leave enough width for app names to fit in the cell's two label lines.
+  readonly property real cellWidthToIconRatio: 2.2
+  // The scrim and card fade together while an app is dragged out of the grid.
+  readonly property int dragFadeInDurationMs: 150
+  readonly property int dragFadeOutDurationMs: 100
+  // Let the pointer move a little before treating the click as a drag.
+  readonly property int dragStartDistance: Style.space(4)
+  // Keep the search field, placeholder, and empty state quieter than app labels.
+  readonly property real searchFieldTintOpacity: 0.06
+  readonly property real searchPlaceholderOpacity: 0.58
+  readonly property real emptyStateOpacity: 0.7
+
   readonly property int iconSize: Math.round(56 * Style.fontScale)
   readonly property int labelHeight: Math.ceil(labelMetrics.height) * 2
   readonly property int cellGutter: Style.spacing.sm
   readonly property int cellPadding: Style.spacing.lg
-  readonly property int cellWidth: Math.round(iconSize * 2.2)
+  readonly property int cellWidth: Math.round(iconSize * cellWidthToIconRatio)
   readonly property int cellHeight: cellPadding * 2 + iconSize + Style.spacing.md + labelHeight
   readonly property int maxColumns: 7
   readonly property int visibleRows: 4
@@ -176,7 +188,10 @@ Item {
 
       Behavior on opacity {
         id: scrimFade
-        NumberAnimation { duration: Style.duration(scrimFade.targetValue > 0 ? 150 : 100); easing.type: Easing.OutCubic }
+        NumberAnimation {
+          duration: Style.duration(scrimFade.targetValue > 0 ? root.dragFadeInDurationMs : root.dragFadeOutDurationMs)
+          easing.type: Easing.OutCubic
+        }
       }
     }
 
@@ -202,7 +217,10 @@ Item {
 
       Behavior on opacity {
         id: cardFade
-        NumberAnimation { duration: Style.duration(cardFade.targetValue > 0 ? 150 : 100); easing.type: Easing.OutCubic }
+        NumberAnimation {
+          duration: Style.duration(cardFade.targetValue > 0 ? root.dragFadeInDurationMs : root.dragFadeOutDurationMs)
+          easing.type: Easing.OutCubic
+        }
       }
 
       MouseArea {
@@ -232,6 +250,11 @@ Item {
 
       Item {
         id: keyCatcher
+
+        // A space is the first printable ASCII character. DEL is also a control code.
+        readonly property int firstPrintableCode: 32
+        readonly property int deleteCode: 127
+
         anchors.fill: parent
         focus: true
 
@@ -259,7 +282,8 @@ Item {
             root.select(root.columns)
           } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             root.launch(root.selectedIndex)
-          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= 32 && event.text.charCodeAt(0) !== 127) {
+          } else if (event.text && event.text.length === 1 && event.text.charCodeAt(0) >= keyCatcher.firstPrintableCode
+              && event.text.charCodeAt(0) !== keyCatcher.deleteCode) {
             root.setFilter(root.filterText + event.text)
           } else {
             return
@@ -282,7 +306,7 @@ Item {
           width: parent.width - root.cellGutter * 2
           height: root.headerHeight
           radius: Style.cornerRadius
-          color: Util.alpha(Commons.Color.menu.text, 0.06)
+          color: Util.alpha(Commons.Color.menu.text, root.searchFieldTintOpacity)
 
           Text {
             anchors.left: parent.left
@@ -293,7 +317,7 @@ Item {
             textFormat: Text.PlainText
             text: root.filterText || Commons.I18n.t("dock.searchApps")
             color: Commons.Color.menu.text
-            opacity: root.filterText ? 1 : 0.58
+            opacity: root.filterText ? 1 : root.searchPlaceholderOpacity
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.heading
             elide: Text.ElideRight
@@ -383,7 +407,7 @@ Item {
                 }
                 onPositionChanged: function(event) {
                   if (!(pressedButtons & Qt.LeftButton)) return
-                  if (!cell.moved && Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > Style.space(4)) cell.moved = true
+                  if (!cell.moved && Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > root.dragStartDistance) cell.moved = true
                   if (cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
                 }
                 onReleased: function(event) {
@@ -409,7 +433,7 @@ Item {
             textFormat: Text.PlainText
             text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
             color: Commons.Color.menu.text
-            opacity: 0.7
+            opacity: root.emptyStateOpacity
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
           }

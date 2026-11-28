@@ -297,7 +297,9 @@ Item {
       "if not ok then error(err) end"
     ].join("\n")
     var command = "hyprctl eval " + Util.shellQuote(script)
-    if (after.length > 0) command += "; sleep 0.4; " + after.map(function(step) {
+    // Keep animation disabled until the compositor has finished restoring the window.
+    const restoreDelaySeconds = 0.4
+    if (after.length > 0) command += "; sleep " + restoreDelaySeconds + "; " + after.map(function(step) {
       return "hyprctl dispatch " + Util.shellQuote(step)
     }).join("; ")
     Util.execDetached(command)
@@ -401,7 +403,9 @@ Item {
   Timer {
     id: dockLayerRefresh
 
-    interval: 60
+    // Coalesce placement and size changes before asking Hyprland for layers.
+    readonly property int debounceMs: 60
+    interval: debounceMs
     onTriggered: dockLayerQuery.running = true
   }
 

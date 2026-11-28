@@ -40,11 +40,14 @@ BorderSurface {
     }
 
     Button {
+      // Dim Empty Trash while there are no items or an operation is in progress.
+      readonly property real disabledActionOpacity: 0.45
+
       width: parent.width
       height: Style.spacing.popupRowHeight
       leftAlign: true
       enabled: menu.canEmpty
-      opacity: enabled ? 1 : 0.45
+      opacity: enabled ? 1 : disabledActionOpacity
       text: qsTr("Empty Trash…")
       foreground: Commons.Color.popups.text
       onClicked: {

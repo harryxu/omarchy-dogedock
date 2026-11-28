@@ -221,9 +221,12 @@ ColumnLayout {
     }
 
     PanelSeparator {
+      // Extend the heading with a low-contrast rule.
+      readonly property real appearanceDividerStrength: 0.2
+
       Layout.fillWidth: true
       foreground: Commons.Color.popups.text
-      strength: 0.2
+      strength: appearanceDividerStrength
     }
   }
 

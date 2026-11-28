@@ -56,10 +56,10 @@ def prepare_fixture(root):
         r"(?ms)^  (?:anchors|mask: Region|ScreenMoveRemap|HyprlandFocusGrab) \{.*?^  \}|^    margins \{.*?^    \}",
         "", dock_window,
     )
-    dock_window = dock_window.replace(
-        "readonly property bool shown: !!dock && !!workspace && fullscreenMode < 2",
-        "readonly property bool shown: !!dock",
+    dock_window, shown_count = re.subn(
+        r"(?m)^  readonly property bool shown: .+$", "  readonly property bool shown: !!dock", dock_window,
     )
+    assert shown_count == 1, "Update the Dock visibility fixture"
     (plugin / "DockWindow.qml").write_text(dock_window, encoding="utf-8")
     app_grid = (REPO / "AppGrid.qml").read_text(encoding="utf-8")
     native_surface = '  OverlayWindow {\n    id: panel\n    shown: root.opened\n    WlrLayershell.namespace: "omarchy-dock-apps"'

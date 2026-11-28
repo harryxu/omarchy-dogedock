@@ -29,8 +29,8 @@ PanelWindow {
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
-  // The most fullscreen window on the workspace, as Hyprland counts it: 1 is
-  // maximized, and 2 or 3 fullscreen.
+  // Hyprland mode 1 is maximized. The Dock hides starting at fullscreen mode 2.
+  readonly property int fullscreenModeThreshold: 2
   readonly property int fullscreenMode: {
     var mode = 0
     var toplevels = Hyprland.toplevels.values
@@ -42,7 +42,7 @@ PanelWindow {
     }
     return mode
   }
-  readonly property bool shown: !!dock && !!workspace && fullscreenMode < 2
+  readonly property bool shown: !!dock && !!workspace && fullscreenMode < fullscreenModeThreshold
   // With auto-hide on, the dock waits off screen until the pointer reaches its
   // edge, and stays while the pointer, a menu, or a drag still needs it.
   readonly property bool autohide: !!dock && dock.autohide
@@ -58,10 +58,11 @@ PanelWindow {
     && plateBlur.x < backdrop.implicitWidth && plateBlur.y < backdrop.implicitHeight
     && plateBlur.x + plateBlur.width > 0 && plateBlur.y + plateBlur.height > 0
     ? plateBlur : null
+  // Keep fine details blurred until the final portion of the transparency slider.
+  readonly property real blurFadeStartOpacity: 0.15
   readonly property real backgroundBlurOpacity: {
     if (!backgroundBlurRegion) return 0
-    // Keep fine details blurred, then ease out to clear in the final 15% of the slider.
-    var clear = Math.max(0, 1 - backgroundOpacity / 0.15)
+    var clear = Math.max(0, 1 - backgroundOpacity / blurFadeStartOpacity)
     return 1 - clear * clear
   }
   readonly property real backgroundOpacity: {
@@ -72,7 +73,10 @@ PanelWindow {
   }
   readonly property real backgroundTintOpacity: blurBackground ? backgroundOpacity * backgroundOpacity : backgroundOpacity
 
-  readonly property real sizeScale: dock ? ((dock.previewSizeLevel || dock.sizeLevel) + 7) / 10 : 1
+  // Each size level changes the scale by one tenth, with level 3 at full size.
+  readonly property int sizeLevelOffset: 7
+  readonly property int sizeScaleDivisor: 10
+  readonly property real sizeScale: dock ? ((dock.previewSizeLevel || dock.sizeLevel) + sizeLevelOffset) / sizeScaleDivisor : 1
   readonly property int gap: scaled(Style.spacing.xs)
   readonly property int edgeInset: Style.spacing.md
   readonly property int platePadding: scaled(Style.space(7))
@@ -84,10 +88,12 @@ PanelWindow {
   readonly property int dockDepth: slotSize + platePadding * 2
   readonly property int appSlotsLength: (appRepeater.count + 1) * slotSize
   readonly property int dividerSpace: extensionRepeater.count > 0 ? 2 * gap + 1 : 0
-  // Room inward of the dock for the apps button's six menu rows.
-  readonly property int popupRoom: Style.spacing.popupRowHeight * 6 + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
+  // Reserve space inward of the Dock for the ordinary menu and extra browse rows.
+  readonly property int popupRows: 6
+  readonly property int browseExtraRows: 6
+  readonly property int popupRoom: Style.spacing.popupRowHeight * popupRows + Style.spacing.sm * 2 + Style.normalBorderWidth * 2 + gap * 2
   readonly property int scrollHintSize: Style.space(16)
-  readonly property int browsePopupRoom: popupRoom + Style.spacing.popupRowHeight * 6 + scrollHintSize * 2
+  readonly property int browsePopupRoom: popupRoom + Style.spacing.popupRowHeight * browseExtraRows + scrollHintSize * 2
   readonly property int horizontalPopupRoom: screen
     ? Math.min(browsePopupRoom, Math.max(0, screen.height - edgeInset - dockDepth)) : browsePopupRoom
 
@@ -110,6 +116,15 @@ PanelWindow {
   // them rather than sliding back from where they stepped aside. Set before
   // the drag state changes, so the slots never see the reset animated.
   property bool animateShifts: true
+  // Icons and the divider shift together to open or close a drop slot.
+  readonly property int slotShiftDurationMs: 150
+  // Pointer travel can cancel a click. Reordering needs more movement along the Dock.
+  readonly property int clickCancelDistance: Style.space(4)
+  readonly property int reorderDragDistance: Style.space(6)
+  // Highlight file drop targets and lift the icon while its slot is reordered.
+  readonly property real dropHighlightOpacity: 0.22
+  readonly property real dragLiftScale: 1.15
+  readonly property int dragLiftDurationMs: 120
   // Where an app dragged in from the app grid would land, or -1.
   property int insertIndex: -1
 
@@ -458,11 +473,12 @@ PanelWindow {
       id: plateBlur
 
       // Keep the integer blur boundary under the antialiased outline.
-      x: Math.ceil(body.x) - backdrop.leftEdge + 1
-      y: Math.ceil(body.y) - backdrop.topEdge + 1
-      width: Math.max(0, Math.floor(body.x + body.width) - backdrop.leftEdge - x - 1)
-      height: Math.max(0, Math.floor(body.y + body.height) - backdrop.topEdge - y - 1)
-      radius: Math.max(0, Math.ceil(plate.radius) - 1)
+      readonly property int edgeInset: 1
+      x: Math.ceil(body.x) - backdrop.leftEdge + edgeInset
+      y: Math.ceil(body.y) - backdrop.topEdge + edgeInset
+      width: Math.max(0, Math.floor(body.x + body.width) - backdrop.leftEdge - x - edgeInset)
+      height: Math.max(0, Math.floor(body.y + body.height) - backdrop.topEdge - y - edgeInset)
+      radius: Math.max(0, Math.ceil(plate.radius) - edgeInset)
     }
   }
 
@@ -557,11 +573,13 @@ PanelWindow {
 
     // Tucking away is quicker than coming back. A gentler curve than
     // Style.easeOut, which crosses the short slide in a frame or two.
+    readonly property int tuckDurationMs: 120
+    readonly property int revealDurationMs: 180
     Behavior on tuck {
       id: tuckMotion
       enabled: window.shown
       NumberAnimation {
-        duration: Style.duration(tuckMotion.targetValue > 0 ? 120 : 180)
+        duration: Style.duration(tuckMotion.targetValue > 0 ? body.tuckDurationMs : body.revealDurationMs)
         easing.type: Easing.OutCubic
       }
     }
@@ -580,23 +598,43 @@ PanelWindow {
     Rectangle {
       id: plate
 
+      // Weight the RGB channels for perceived brightness, then classify the theme.
+      readonly property real redBrightnessWeight: 0.2126
+      readonly property real greenBrightnessWeight: 0.7152
+      readonly property real blueBrightnessWeight: 0.0722
+      readonly property real lightThemeThreshold: 0.5
+      // Lift a light theme toward white and a dark theme toward its foreground.
+      readonly property real lightFillTintStrength: 0.6
+      readonly property real darkFillTintStrength: 0.18
+      // Mix the foreground into the fill to define the edge. Light themes need a softer edge.
+      readonly property real lightOutlineTintStrength: 0.14
+      readonly property real darkOutlineTintStrength: 0.22
+      // Let the thicker glass outline blend into the blur and the thin outline follow the fill opacity.
+      readonly property real glassOutlineOpacityScale: 0.5
+      readonly property real thinOutlineOpacityScale: 0.65
+      // The glass outline covers the inset blur boundary.
+      readonly property int glassOutlineWidth: 2
+
       readonly property bool roundedGlass: radius > 0 && window.backgroundBlurOpacity > 0
       readonly property bool lightTheme: {
         var background = Commons.Color.background
-        return 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b >= 0.5
+        var brightness = redBrightnessWeight * background.r + greenBrightnessWeight * background.g + blueBrightnessWeight * background.b
+        return brightness >= lightThemeThreshold
       }
       readonly property color surfaceColor: Qt.tint(Commons.Color.background, lightTheme
-        ? Qt.rgba(1, 1, 1, 0.6) : Util.alpha(Commons.Color.foreground, 0.18))
+        ? Qt.rgba(1, 1, 1, lightFillTintStrength) : Util.alpha(Commons.Color.foreground, darkFillTintStrength))
 
       objectName: "dockPlate"
       anchors.fill: parent
       color: Util.alpha(surfaceColor, window.backgroundTintOpacity)
       border.color: {
-        var outline = Qt.tint(surfaceColor, Util.alpha(Commons.Color.foreground, lightTheme ? 0.14 : 0.22))
-        var opacity = roundedGlass ? window.backgroundBlurOpacity * 0.5 : window.backgroundOpacity * 0.65
+        var tintStrength = lightTheme ? lightOutlineTintStrength : darkOutlineTintStrength
+        var outline = Qt.tint(surfaceColor, Util.alpha(Commons.Color.foreground, tintStrength))
+        var opacity = roundedGlass ? window.backgroundBlurOpacity * glassOutlineOpacityScale
+          : window.backgroundOpacity * thinOutlineOpacityScale
         return Util.alpha(outline, opacity)
       }
-      border.width: roundedGlass ? 2 : Math.min(1, Style.normalBorderWidth)
+      border.width: roundedGlass ? glassOutlineWidth : Math.min(1, Style.normalBorderWidth)
       radius: window.dock?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
       antialiasing: true
@@ -631,7 +669,7 @@ PanelWindow {
 
         Behavior on shift {
           enabled: window.animateShifts
-          NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+          NumberAnimation { duration: Style.duration(window.slotShiftDurationMs); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
         }
 
         transform: Translate {
@@ -640,10 +678,13 @@ PanelWindow {
         }
 
         Rectangle {
+          // A subdued rule separates the application and extension groups.
+          readonly property real dividerOpacity: 0.24
+
           anchors.centerIn: parent
           width: window.vertical ? window.iconSize : 1
           height: window.vertical ? 1 : window.iconSize
-          color: Util.alpha(Commons.Color.foreground, 0.24)
+          color: Util.alpha(Commons.Color.foreground, dividerOpacity)
         }
       }
 
@@ -681,7 +722,7 @@ PanelWindow {
 
     Behavior on displayedShift {
       enabled: window.animateShifts
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      NumberAnimation { duration: Style.duration(window.slotShiftDurationMs); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
     transform: Translate {
@@ -707,19 +748,28 @@ PanelWindow {
       height: window.iconSize
 
       Grid {
-        readonly property int square: Math.round(window.iconSize * 0.16)
+        id: appsGlyph
+
+        objectName: "dockAppsGlyph"
+
+        // Proportions of the launcher glyph's squares, gaps, and rounded corners.
+        readonly property int gridSide: 3
+        readonly property real squareRatio: 0.16
+        readonly property real gapRatio: 0.07
+        readonly property real cornerRatio: 0.2
+        readonly property int square: Math.round(window.iconSize * squareRatio)
 
         anchors.centerIn: parent
-        columns: 3
-        spacing: Math.max(1, Math.round(window.iconSize * 0.07))
+        columns: gridSide
+        spacing: Math.max(1, Math.round(window.iconSize * gapRatio))
 
         Repeater {
-          model: 9
+          model: appsGlyph.gridSide * appsGlyph.gridSide
 
           delegate: Rectangle {
-            width: parent.square
-            height: parent.square
-            radius: Math.max(1, Math.round(parent.square * 0.2))
+            width: appsGlyph.square
+            height: appsGlyph.square
+            radius: Math.max(1, Math.round(appsGlyph.square * appsGlyph.cornerRatio))
             color: Commons.Color.bar.text
           }
         }
@@ -756,7 +806,7 @@ PanelWindow {
     // where they were shown.
     Behavior on displayedShift {
       enabled: window.animateShifts && ((window.dragging && !appSlot.lifted) || window.insertIndex >= 0)
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      NumberAnimation { duration: Style.duration(window.slotShiftDurationMs); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
     z: lifted ? 1 : 0
@@ -778,9 +828,9 @@ PanelWindow {
       var point = appSlot.bodyPoint(event)
       var delta = window.vertical ? point.y - appSlot.pressPoint.y : point.x - appSlot.pressPoint.x
       // A press that wanders is a drag in the making, not a click.
-      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > Style.space(4)) appSlot.dragged = true
+      if (Math.hypot(point.x - appSlot.pressPoint.x, point.y - appSlot.pressPoint.y) > window.clickCancelDistance) appSlot.dragged = true
       if (!window.dragging) {
-        if (Math.abs(delta) < Style.space(6)) return
+        if (Math.abs(delta) < window.reorderDragDistance) return
         window.closeMenu()
         // The landing slot first: with the dragged slot set and no landing
         // slot yet, every slot before it would count as in between and step
@@ -871,7 +921,7 @@ PanelWindow {
         anchors.fill: parent
         anchors.margins: window.gap
         radius: Style.cornerRadius
-        color: Util.alpha(Commons.Color.accent, 0.22)
+        color: Util.alpha(Commons.Color.accent, window.dropHighlightOpacity)
         border.color: Commons.Color.accent
         border.width: Style.normalBorderWidth
       }
@@ -885,10 +935,10 @@ PanelWindow {
         height: window.iconSize
         visible: !customIcon.view
         source: iconSlot.iconSource
-        scale: iconSlot.lifted ? 1.15 : 1
+        scale: iconSlot.lifted ? window.dragLiftScale : 1
         transformOrigin: window.popOrigin
 
-        Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Style.duration(window.dragLiftDurationMs); easing.type: Easing.OutCubic } }
       }
 
       DockExtensionIcon {
@@ -935,7 +985,7 @@ PanelWindow {
 
     Behavior on displayedShift {
       enabled: window.animateShifts
-      NumberAnimation { duration: Style.duration(150); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
+      NumberAnimation { duration: Style.duration(window.slotShiftDurationMs); easing.type: Easing.Bezier; easing.bezierCurve: Style.easeOut }
     }
 
     mouse.acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -969,6 +1019,10 @@ PanelWindow {
     readonly property bool running: !!item && item.windows.length > 0
     readonly property var topAction: window.extensionMenuSession && window.extensionActions.length ? window.extensionActions[0] : null
     readonly property bool wideMenu: running || !!window.extensionMenuSession
+    // Let window and browse labels use more width than short action lists.
+    readonly property int browseMenuWidth: 320
+    readonly property int extensionMenuWidth: 218
+    readonly property int appMenuWidth: 140
     readonly property real heightLimit: Math.max(0, window.vertical ? window.height - window.gap * 2
       : Math.min(window.horizontalPopupRoom, wideMenu ? window.browsePopupRoom : window.popupRoom) - window.gap)
     readonly property real browseRowsHeight: topActionRow.height + browseViewport.count * Style.spacing.popupRowHeight
@@ -980,7 +1034,7 @@ PanelWindow {
       ? browseRowsHeight + hintBand * 2 : menuColumn.implicitHeight
 
     visible: window.contentShown && window.actionMenuOpen
-    width: Math.min(Style.space(wideMenu ? 320 : window.menuExtensionId ? 218 : 140) + padding * 2,
+    width: Math.min(Style.space(wideMenu ? browseMenuWidth : window.menuExtensionId ? extensionMenuWidth : appMenuWidth) + padding * 2,
       (window.vertical ? window.popupRoom : window.width - window.gap) - window.gap)
     height: Math.min(rowsHeight + contentTopInset + contentBottomInset, heightLimit)
     x: window.popupX(window.menuSlot, menu)
@@ -1153,6 +1207,11 @@ PanelWindow {
   component ScrollHint: Shape {
     id: hint
 
+    // Inset the chevron in its square and set the height of its shoulders and tip.
+    readonly property real chevronInset: 0.25
+    readonly property real chevronShoulder: 0.4
+    readonly property real chevronTip: 0.65
+
     width: window.scrollHintSize
     height: width
     antialiasing: true
@@ -1163,11 +1222,11 @@ PanelWindow {
       fillColor: "transparent"
       capStyle: ShapePath.RoundCap
       joinStyle: ShapePath.RoundJoin
-      startX: hint.width * 0.25
-      startY: hint.height * 0.4
+      startX: hint.width * hint.chevronInset
+      startY: hint.height * hint.chevronShoulder
 
-      PathLine { x: hint.width * 0.5; y: hint.height * 0.65 }
-      PathLine { x: hint.width * 0.75; y: hint.height * 0.4 }
+      PathLine { x: hint.width / 2; y: hint.height * hint.chevronTip }
+      PathLine { x: hint.width * (1 - hint.chevronInset); y: hint.height * hint.chevronShoulder }
     }
   }
 
@@ -1178,6 +1237,8 @@ PanelWindow {
     property string iconName: ""
     property bool checked: false
     property bool closeOnTrigger: true
+    // Dim disabled actions while keeping the labels readable.
+    readonly property real disabledTextOpacity: 0.5
     signal triggered()
 
     width: parent ? parent.width : 0
@@ -1208,7 +1269,7 @@ PanelWindow {
       textFormat: Text.PlainText
       text: row.text
       color: Commons.Color.popups.text
-      opacity: row.enabled ? 1 : 0.5
+      opacity: row.enabled ? 1 : row.disabledTextOpacity
       font.family: Style.font.family
       font.pixelSize: Style.font.body
     }

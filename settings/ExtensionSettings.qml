@@ -212,10 +212,13 @@ ColumnLayout {
         }
 
         Rectangle {
+          // A quiet divider separates the main toggle from its details.
+          readonly property real detailsDividerOpacity: 0.2
+
           visible: extension.hasDetails
           Layout.fillWidth: true
           implicitHeight: Style.spacing.hairline
-          color: Util.alpha(Commons.Color.popups.text, 0.2)
+          color: Util.alpha(Commons.Color.popups.text, detailsDividerOpacity)
         }
 
         ColumnLayout {

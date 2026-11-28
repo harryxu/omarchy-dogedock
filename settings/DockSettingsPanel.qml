@@ -166,9 +166,12 @@ FloatingWindow {
       }
 
       Rectangle {
+        // Keep the sidebar divider subordinate to the labels on either side.
+        readonly property real dividerOpacity: 0.15
+
         Layout.fillHeight: true
         Layout.preferredWidth: Style.spacing.hairline
-        color: Util.alpha(Commons.Color.popups.text, 0.15)
+        color: Util.alpha(Commons.Color.popups.text, dividerOpacity)
       }
 
       ColumnLayout {
@@ -219,6 +222,10 @@ FloatingWindow {
           Controls.ScrollBar.vertical: Controls.ScrollBar {
             id: pageScrollbar
 
+            // Increase the thumb's contrast during pointer interaction.
+            readonly property real activeThumbOpacity: 0.75
+            readonly property real idleThumbOpacity: 0.45
+
             policy: pageScroll.contentHeight > pageScroll.height
               ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
             implicitWidth: Style.spacing.lg
@@ -226,7 +233,8 @@ FloatingWindow {
 
             contentItem: Rectangle {
               radius: width / 2
-              color: Util.alpha(Commons.Color.popups.text, pageScrollbar.hovered || pageScrollbar.pressed ? 0.75 : 0.45)
+              color: Util.alpha(Commons.Color.popups.text, pageScrollbar.hovered || pageScrollbar.pressed
+                ? pageScrollbar.activeThumbOpacity : pageScrollbar.idleThumbOpacity)
             }
           }
 
