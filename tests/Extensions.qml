@@ -1162,23 +1162,36 @@ ShellRoot {
         "The rounded selection should restore the live Dock corner radius")
       return true
     }},
-    { name: "lighten the Dock in both dark and light themes", run: function() {
+    { name: "coordinate the Dock fill and outline in dark and light themes", run: function() {
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       var background = Commons.Color.background
       var foreground = Commons.Color.foreground
+      var reduceMotion = Commons.Style.reduceMotion
+      var revealed = extensionWindow.revealed
       try {
-        Commons.Color.background = "#101315"
-        Commons.Color.foreground = "#cacccc"
-        expect(Qt.rgba(plate.color.r, plate.color.g, plate.color.b, 1).toString() === "#313436",
-          "The Dock should retain the foreground tint in a dark theme")
-        Commons.Color.background = "#fffcf0"
-        Commons.Color.foreground = "#100f0f"
-        expect(plate.color.g > Commons.Color.background.g && plate.color.b > Commons.Color.background.b
-          && plate.color.r > plate.color.b,
-          "Switching to a light theme should brighten the Dock while retaining some of the theme hue")
+        extensionWindow.revealed = true
+        for (var translucent of [true, false]) {
+          Commons.Style.reduceMotion = translucent
+          expect(plate.roundedGlass === !translucent, "Check the outline in both translucent and rounded glass modes")
+          Commons.Color.background = "#101315"
+          Commons.Color.foreground = "#cacccc"
+          expect(Qt.rgba(plate.color.r, plate.color.g, plate.color.b, 1).toString() === "#313436",
+            "The Dock should retain the foreground tint in a dark theme")
+          expect(plate.border.color.r > plate.color.r && plate.border.color.r < Commons.Color.foreground.r,
+            "A dark theme should have an outline slightly lighter than the fill")
+          Commons.Color.background = "#fffcf0"
+          Commons.Color.foreground = "#100f0f"
+          expect(plate.color.g > Commons.Color.background.g && plate.color.b > Commons.Color.background.b
+            && plate.color.r > plate.color.b,
+            "Switching to a light theme should brighten the Dock while retaining some of the theme hue")
+          expect(plate.border.color.r < plate.color.r && plate.border.color.r > Commons.Color.foreground.r,
+            "A light theme should have an outline slightly darker than the fill")
+        }
       } finally {
         Commons.Color.background = background
         Commons.Color.foreground = foreground
+        Commons.Style.reduceMotion = reduceMotion
+        extensionWindow.revealed = revealed
       }
       return true
     }},
@@ -1239,8 +1252,8 @@ ShellRoot {
       expect(extensionWindow.backgroundBlurOpacity > 0 && extensionWindow.backgroundBlurOpacity < 0.3,
         "The blur should fade as transparency approaches 100 percent")
       dock.previewBackgroundTransparency = 100
-      expect(!extensionWindow.backgroundBlurRegion && extensionWindow.backgroundBlurOpacity === 0,
-        "A fully transparent Dock should release its blur region")
+      expect(!extensionWindow.backgroundBlurRegion && extensionWindow.backgroundBlurOpacity === 0 && plate.border.color.a === 0,
+        "A fully transparent Dock should release its blur region and hide its outline")
       dock.previewBackgroundTransparency = -1
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       dropdown.value = "translucent"

@@ -581,17 +581,21 @@ PanelWindow {
       id: plate
 
       readonly property bool roundedGlass: radius > 0 && window.backgroundBlurOpacity > 0
+      readonly property bool lightTheme: {
+        var background = Commons.Color.background
+        return 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b >= 0.5
+      }
+      readonly property color surfaceColor: Qt.tint(Commons.Color.background, lightTheme
+        ? Qt.rgba(1, 1, 1, 0.6) : Util.alpha(Commons.Color.foreground, 0.18))
 
       objectName: "dockPlate"
       anchors.fill: parent
-      color: {
-        var background = Commons.Color.background
-        var brightness = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b
-        var tint = brightness >= 0.5 ? Qt.rgba(1, 1, 1, 0.6) : Util.alpha(Commons.Color.foreground, 0.18)
-        return Util.alpha(Qt.tint(background, tint), window.backgroundTintOpacity)
+      color: Util.alpha(surfaceColor, window.backgroundTintOpacity)
+      border.color: {
+        var outline = Qt.tint(surfaceColor, Util.alpha(Commons.Color.foreground, lightTheme ? 0.14 : 0.22))
+        var opacity = roundedGlass ? window.backgroundBlurOpacity * 0.5 : window.backgroundOpacity * 0.65
+        return Util.alpha(outline, opacity)
       }
-      border.color: roundedGlass ? Util.alpha(Qt.darker(Commons.Color.background, 1.25), window.backgroundBlurOpacity * 0.5)
-        : Util.alpha(Commons.Color.foreground, 0.14 * Math.min(1, window.backgroundOpacity / 0.9))
       border.width: roundedGlass ? 2 : Math.min(1, Style.normalBorderWidth)
       radius: window.dock?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
