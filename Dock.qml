@@ -24,6 +24,7 @@ Item {
   readonly property int maxSizeLevel: DockModel.MAX_SIZE_LEVEL
   readonly property int sizeLevel: preferences.sizeLevel
   readonly property string cornerStyle: preferences.cornerStyle
+  readonly property string backgroundStyle: preferences.backgroundStyle
   readonly property int backgroundTransparency: preferences.backgroundTransparency
   readonly property bool savingExtension: preferences.savingExtension || extensions.importing
   readonly property string extensionSaveError: extensions.importError || preferences.extensionSaveError
@@ -52,6 +53,10 @@ Item {
 
   function setBackgroundTransparency(percent) {
     preferences.setBackgroundTransparency(percent)
+  }
+
+  function setBackgroundStyle(style) {
+    preferences.setBackgroundStyle(style)
   }
 
   function setExtensionEnabled(reference, enabled) {
@@ -355,6 +360,7 @@ Item {
   function refresh() {
     Hyprland.refreshWorkspaces()
     Hyprland.refreshToplevels()
+    root.scheduleDockLayerRefresh()
   }
 
   Component.onCompleted: syncItemModel()
@@ -366,6 +372,7 @@ Item {
       // Hyprland's window and workspace lists do not follow fullscreen on
       // their own.
       if (name === "configreloaded" || name === "fullscreen") root.refresh()
+      if (name === "openlayer" || name === "closelayer") root.scheduleDockLayerRefresh()
     }
   }
 
@@ -379,12 +386,23 @@ Item {
     }
   }
 
-  // Capture the dock surfaces' positions for a drag out of the app grid.
+  // The compositor can offset the Dock when surfaces share a screen edge.
   property var dockLayers: ({})
 
   function refreshDockLayers() {
     root.dockLayers = ({})
     dockLayerQuery.running = true
+  }
+
+  function scheduleDockLayerRefresh() {
+    dockLayerRefresh.restart()
+  }
+
+  Timer {
+    id: dockLayerRefresh
+
+    interval: 60
+    onTriggered: dockLayerQuery.running = true
   }
 
   Process {

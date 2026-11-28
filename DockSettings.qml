@@ -21,6 +21,7 @@ Scope {
   readonly property bool autohide: dockConfig.autohide === true
   readonly property int sizeLevel: requestedSizeLevel || savedSizeLevel
   readonly property string cornerStyle: privateConfig?.cornerStyle === "square" ? "square" : "rounded"
+  readonly property string backgroundStyle: DockModel.normalizeBackgroundStyle(privateConfig?.backgroundStyle)
   readonly property int backgroundTransparency: {
     if (requestedTransparency >= 0) return requestedTransparency
     var saved = privateConfig?.backgroundTransparency
@@ -78,6 +79,13 @@ Scope {
       if (exitCode !== 0) root.requestedTransparency = -1
       root.transparencyReloadPending = true
       privateSettingsFile.reload()
+    })
+  }
+
+  function setBackgroundStyle(style) {
+    if (DockModel.normalizeBackgroundStyle(style) !== style) return
+    writePrivateSettings(".backgroundStyle = $style", ["--arg", "style", style], function(exitCode) {
+      if (exitCode === 0) privateSettingsFile.reload()
     })
   }
 

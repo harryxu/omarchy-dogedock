@@ -27,6 +27,10 @@ function isBackgroundTransparency(value) {
   return Number.isInteger(value) && value >= 0 && value <= 100
 }
 
+function normalizeBackgroundStyle(value) {
+  return value === "translucent" || value === "blur" ? value : "system"
+}
+
 function normalizeId(value) {
   var id = String(value || "").trim()
   if (id.slice(-8) === ".desktop") id = id.slice(0, -8)

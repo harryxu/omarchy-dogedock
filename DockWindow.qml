@@ -12,6 +12,10 @@ import "DockModel.js" as DockModel
 // input to its visible contents and the auto-hide trigger.
 PanelWindow {
   id: window
+  property bool surfacesReady: false
+
+  // Let Quickshell register the windows with the engine before mapping either surface.
+  Component.onCompleted: Qt.callLater(function() { window.surfacesReady = true })
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
@@ -19,6 +23,7 @@ PanelWindow {
 
   property var dock: null
 
+  readonly property string layerNamespace: "omarchy-dock"
   readonly property string position: dock ? dock.position : "bottom"
   readonly property bool vertical: dock ? dock.vertical : false
   readonly property var monitor: Hyprland.monitorFor(screen)
@@ -47,12 +52,25 @@ PanelWindow {
   readonly property bool settingsOpen: !!dock && dock.settingsPanel.visible && dock.settingsPanel.screen === screen
   readonly property bool tucked: autohide && !(revealed || menuOpen || settingsOpen || dragging || insertIndex >= 0 || fileDrop.active)
   readonly property bool contentShown: shown && !tucked
+  readonly property bool blurBackground: dock?.backgroundStyle === "blur"
+    || ((dock?.backgroundStyle ?? "system") === "system" && !Style.reduceMotion)
+  readonly property Region backgroundBlurRegion: blurBackground && contentShown && backgroundOpacity > 0 && backgroundOpacity < 1
+    && plateBlur.x < backdrop.implicitWidth && plateBlur.y < backdrop.implicitHeight
+    && plateBlur.x + plateBlur.width > 0 && plateBlur.y + plateBlur.height > 0
+    ? plateBlur : null
+  readonly property real backgroundBlurOpacity: {
+    if (!backgroundBlurRegion) return 0
+    // Keep fine details blurred, then ease out to clear in the final 15% of the slider.
+    var clear = Math.max(0, 1 - backgroundOpacity / 0.15)
+    return 1 - clear * clear
+  }
   readonly property real backgroundOpacity: {
     var percent = dock?.previewBackgroundTransparency
     if (percent === undefined || percent < 0)
       percent = dock?.backgroundTransparency ?? DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
     return 1 - percent / 100
   }
+  readonly property real backgroundTintOpacity: blurBackground ? backgroundOpacity * backgroundOpacity : backgroundOpacity
 
   readonly property real sizeScale: dock ? ((dock.previewSizeLevel || dock.sizeLevel) + 7) / 10 : 1
   readonly property int gap: scaled(Style.spacing.xs)
@@ -100,7 +118,7 @@ PanelWindow {
   function origin() {
     var layers = dock && dock.dockLayers[screen.name]
     var layer = layers && (layers.levels[WlrLayer.Top] || []).find(function(entry) {
-      return entry.namespace === window.WlrLayershell.namespace
+      return entry.namespace === window.layerNamespace
     })
     if (layer) return Qt.point(layer.x - screen.x, layer.y - screen.y)
 
@@ -382,14 +400,20 @@ PanelWindow {
     return Math.max(window.gap, Math.min(window.height - popup.height - window.gap, center - popup.height / 2))
   }
 
-  visible: !remapGuard.remapping
+  // Map the backdrop first so Hyprland draws the interactive Dock above it.
+  visible: window.surfacesReady && !remapGuard.remapping && backdrop.backingWindowVisible
   color: "transparent"
-  WlrLayershell.namespace: "omarchy-dock"
+  WlrLayershell.namespace: window.layerNamespace
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   // Reserve just the plate and its inset. Menus extend into the workspace.
   exclusionMode: ExclusionMode.Normal
   exclusiveZone: window.shown && !window.autohide ? window.edgeInset + window.dockDepth : 0
+  onPositionChanged: dock?.scheduleDockLayerRefresh()
+  onExclusiveZoneChanged: dock?.scheduleDockLayerRefresh()
+  onBackingWindowVisibleChanged: if (backingWindowVisible) dock?.scheduleDockLayerRefresh()
+  onWidthChanged: dock?.scheduleDockLayerRefresh()
+  onHeightChanged: dock?.scheduleDockLayerRefresh()
 
   anchors {
     top: window.position !== "bottom"
@@ -400,6 +424,47 @@ PanelWindow {
 
   implicitWidth: window.vertical ? window.edgeInset + window.dockDepth + window.popupRoom : 0
   implicitHeight: window.vertical ? 0 : window.edgeInset + window.dockDepth + window.horizontalPopupRoom
+
+  PanelWindow {
+    id: backdrop
+
+    readonly property point dockOrigin: screen ? window.origin() : Qt.point(0, 0)
+    readonly property int leftEdge: Math.max(0, body.restingX - (window.position === "left" ? window.edgeInset : 0))
+    readonly property int topEdge: Math.max(0, body.restingY - (window.position === "top" ? window.edgeInset : 0))
+    readonly property int rightEdge: Math.min(window.width, body.restingX + body.width
+      + (window.position === "right" ? window.edgeInset : 0))
+    readonly property int bottomEdge: Math.min(window.height, body.restingY + body.height
+      + (window.position === "bottom" ? window.edgeInset : 0))
+
+    screen: window.screen
+    visible: window.surfacesReady && !remapGuard.remapping
+    color: "transparent"
+    WlrLayershell.namespace: "dogedock-backdrop"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    anchors { top: true; left: true }
+    margins {
+      left: Math.round(backdrop.dockOrigin.x) + backdrop.leftEdge
+      top: Math.round(backdrop.dockOrigin.y) + backdrop.topEdge
+    }
+    implicitWidth: window.blurBackground ? Math.max(1, rightEdge - leftEdge) : 1
+    implicitHeight: window.blurBackground ? Math.max(1, bottomEdge - topEdge) : 1
+    mask: Region {}
+    BackgroundEffect.blurRegion: window.backgroundBlurRegion
+    HyprlandWindow.opacity: window.backgroundBlurOpacity
+
+    Region {
+      id: plateBlur
+
+      // Keep the compositor's integer blur region inside the antialiased edge.
+      x: Math.ceil(body.x) - backdrop.leftEdge + 1
+      y: Math.ceil(body.y) - backdrop.topEdge + 1
+      width: Math.max(0, Math.floor(body.x + body.width) - backdrop.leftEdge - x - 1)
+      height: Math.max(0, Math.floor(body.y + body.height) - backdrop.topEdge - y - 1)
+      radius: Math.max(0, Math.ceil(plate.radius) - 1)
+    }
+  }
 
   mask: Region {
     item: window.contentShown ? body : null
@@ -501,19 +566,23 @@ PanelWindow {
       }
     }
 
-    x: window.position === "left" ? window.edgeInset - tuck
-      : window.position === "right" ? window.width - width - window.edgeInset + tuck
+    readonly property real restingX: window.position === "left" ? window.edgeInset
+      : window.position === "right" ? window.width - width - window.edgeInset
       : Math.round((window.width - width) / 2)
-    y: window.position === "top" ? window.edgeInset - tuck
-      : window.position === "bottom" ? window.height - height - window.edgeInset + tuck
+    readonly property real restingY: window.position === "top" ? window.edgeInset
+      : window.position === "bottom" ? window.height - height - window.edgeInset
       : Math.round((window.height - height) / 2)
+    x: restingX + (window.vertical ? (window.position === "left" ? -tuck : tuck) : 0)
+    y: restingY + (window.vertical ? 0 : (window.position === "top" ? -tuck : tuck))
     // Hide for fullscreen windows while keeping the icon textures ready.
     opacity: window.shown ? 1 : 0
 
     Rectangle {
+      id: plate
+
       objectName: "dockPlate"
       anchors.fill: parent
-      color: Util.alpha(Commons.Color.background, window.backgroundOpacity)
+      color: Util.alpha(Commons.Color.background, window.backgroundTintOpacity)
       // Keep the existing outline at the default and fade it out with the background.
       border.color: Util.alpha(Commons.Color.foreground, 0.14 * Math.min(1, window.backgroundOpacity / 0.9))
       border.width: Math.min(1, Style.normalBorderWidth)

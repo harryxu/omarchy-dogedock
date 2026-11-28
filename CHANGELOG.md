@@ -3,11 +3,11 @@
 ## Unreleased
 
 - Adjust Dock background transparency with a live slider in General settings.
+- Choose a translucent or blurred Dock background, or follow the system animation setting.
 - Choose square or rounded Dock corners in General settings.
 - Enable Wallpaper to set a single image or rotate through the images in a directory.
 - The optional Wallpaper Dock icon opens a menu for changing the source, choosing the rotation order, and saving a copy of the current wallpaper.
 - Enabled extensions can provide their own settings page with a sidebar entry and a Settings button in the extension list.
-- Removed background blur from the translucent Dock to keep its rounded edges smooth.
 - Trash opens a compact confirmation window when emptying the Trash. Extensions that used the old `confirmation` menu field must provide their own dialog.
 
 ## v0.2.0

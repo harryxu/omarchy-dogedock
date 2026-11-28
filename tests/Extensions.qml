@@ -1163,6 +1163,7 @@ ShellRoot {
       return true
     }},
     { name: "preview Dock background transparency without saving", run: function() {
+      Commons.Style.reduceMotion = true
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(slider && slider.value === 10 && Math.abs(plate.color.a - 0.9) < 0.01,
@@ -1185,6 +1186,61 @@ ShellRoot {
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(slider.value === 65 && Math.abs(plate.color.a - 0.35) < 0.01,
         "The slider and background should agree with the saved percentage")
+      return true
+    }},
+    { name: "follow system animation settings by default", run: function() {
+      var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
+      expect(dropdown && dropdown.value === "system", "Existing installs should default to Follow system")
+      expect(dropdown.options.map(function(option) { return option.value }).join(",") === "translucent,blur,system",
+        "The background style dropdown should offer all three modes")
+      Commons.Style.reduceMotion = false
+      extensionWindow.revealed = true
+      if (!extensionWindow.backgroundBlurRegion) return false
+      Commons.Style.reduceMotion = true
+      expect(!extensionWindow.backgroundBlurRegion, "System mode should turn blur off when animations are disabled")
+      dropdown.value = "blur"
+      dropdown.changed("blur")
+      return true
+    }},
+    { name: "request manual blur with animations disabled", run: function() {
+      if (dock.backgroundStyle !== "blur") return false
+      var region = extensionWindow.backgroundBlurRegion
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      expect(region && region.width < plate.width && region.height < plate.height && region.radius > 0,
+        "Manual blur should request only an inset, rounded area of the visible Dock")
+      var blurAt65 = extensionWindow.backgroundBlurOpacity
+      expect(blurAt65 > 0.8 && plate.color.a < 0.2,
+        "Frosted glass should soften fine detail while letting the blurred backdrop show through")
+      dock.previewBackgroundTransparency = 88
+      expect(extensionWindow.backgroundBlurOpacity >= 0.95 && extensionWindow.backgroundBlurOpacity < blurAt65,
+        "Highly transparent glass should still soften sharp backdrop text")
+      dock.previewBackgroundTransparency = 98
+      expect(extensionWindow.backgroundBlurOpacity > 0 && extensionWindow.backgroundBlurOpacity < 0.3,
+        "The blur should fade as transparency approaches 100 percent")
+      dock.previewBackgroundTransparency = 100
+      expect(!extensionWindow.backgroundBlurRegion && extensionWindow.backgroundBlurOpacity === 0,
+        "A fully transparent Dock should release its blur region")
+      dock.previewBackgroundTransparency = -1
+      var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
+      dropdown.value = "translucent"
+      dropdown.changed("translucent")
+      return true
+    }},
+    { name: "keep explicit translucency with animations enabled", run: function() {
+      if (dock.backgroundStyle !== "translucent") return false
+      Commons.Style.reduceMotion = false
+      expect(!extensionWindow.backgroundBlurRegion, "Translucent mode should never request blur")
+      var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
+      dropdown.value = "system"
+      dropdown.changed("system")
+      return true
+    }},
+    { name: "save the system background mode", run: function() {
+      if (dock.backgroundStyle !== "system") return false
+      expect(extensionWindow.backgroundBlurRegion, "Selecting Follow system should restore blur while animations are enabled")
+      dock.settingsPanel.close()
+      extensionWindow.revealed = false
+      expect(!extensionWindow.backgroundBlurRegion, "A hidden Dock should release its blur region")
       return true
     }}
   ]

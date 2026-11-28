@@ -47,11 +47,13 @@ def prepare_fixture(root):
     dock_window = (REPO / "DockWindow.qml").read_text(encoding="utf-8")
     dock_window = 'import "test_surfaces" as TestSurfaces\n' + dock_window.replace("PanelWindow {", "TestSurfaces.DockSurface {")
     dock_window = re.sub(
-        r'(?m)^ {2,4}(?:WlrLayershell\.\w+:|visible: !remapGuard|color: "transparent"|exclusionMode:|anchors \{ top: true;).*$',
+        r'(?m)^ {2,4}(?:WlrLayershell\.\w+:|BackgroundEffect\.blurRegion:|HyprlandWindow\.opacity:|'
+        r'visible: window\.surfacesReady|onBackingWindowVisibleChanged:|color: "transparent"|exclusionMode:|'
+        r'anchors \{ top: true;|mask: Region \{\}).*$',
         "", dock_window,
     )
     dock_window = re.sub(
-        r"(?ms)^  (?:anchors|mask: Region|ScreenMoveRemap|HyprlandFocusGrab) \{.*?^  \}",
+        r"(?ms)^  (?:anchors|mask: Region|ScreenMoveRemap|HyprlandFocusGrab) \{.*?^  \}|^    margins \{.*?^    \}",
         "", dock_window,
     )
     dock_window = dock_window.replace(
@@ -277,6 +279,7 @@ def run(root):
     settings = json.loads(private_config.read_text(encoding="utf-8"))
     assert settings == {
         "sizeLevel": 6, "cornerStyle": "rounded", "backgroundTransparency": 65, "future": "preserve this",
+        "backgroundStyle": "system",
         "extensions": [
             {"id": "trash", "enabled": True},
             external_entry(root, show=False, limit=15, palette="cool"),

@@ -243,7 +243,7 @@ ColumnLayout {
       objectName: "dockCornerStyle"
       Layout.fillWidth: false
       Layout.minimumWidth: 0
-      Layout.preferredWidth: Style.space(page.compact ? 112 : 136)
+      Layout.preferredWidth: Style.space(page.compact ? 128 : 152)
       label: cornerStyleLabel.text
       showLabel: false
       options: [
@@ -257,6 +257,40 @@ ColumnLayout {
         // Keep the trigger bound to the saved preference after Dropdown assigns its value.
         cornerStyleDropdown.value = Qt.binding(function() { return page.dock.cornerStyle })
         page.dock.setCornerStyle(style)
+      }
+    }
+  }
+
+  RowLayout {
+    Layout.fillWidth: true
+    spacing: Style.spacing.xs
+
+    Label {
+      id: backgroundStyleLabel
+
+      text: qsTr("Background style")
+    }
+
+    Dropdown {
+      id: backgroundStyleDropdown
+
+      objectName: "dockBackgroundStyle"
+      Layout.fillWidth: false
+      Layout.minimumWidth: 0
+      Layout.preferredWidth: Style.space(page.compact ? 128 : 152)
+      label: backgroundStyleLabel.text
+      showLabel: false
+      options: [
+        { value: "translucent", label: qsTr("Translucent") },
+        { value: "blur", label: qsTr("Blur") },
+        { value: "system", label: qsTr("Follow system") }
+      ]
+      value: page.dock.backgroundStyle
+      Accessible.role: Accessible.ComboBox
+      Accessible.name: label
+      onChanged: function(style) {
+        backgroundStyleDropdown.value = Qt.binding(function() { return page.dock.backgroundStyle })
+        page.dock.setBackgroundStyle(style)
       }
     }
   }
