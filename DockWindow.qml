@@ -584,7 +584,12 @@ PanelWindow {
 
       objectName: "dockPlate"
       anchors.fill: parent
-      color: Util.alpha(Commons.Color.background, window.backgroundTintOpacity)
+      color: {
+        var background = Commons.Color.background
+        var brightness = 0.2126 * background.r + 0.7152 * background.g + 0.0722 * background.b
+        var tint = brightness >= 0.5 ? Qt.rgba(1, 1, 1, 0.6) : Util.alpha(Commons.Color.foreground, 0.18)
+        return Util.alpha(Qt.tint(background, tint), window.backgroundTintOpacity)
+      }
       border.color: roundedGlass ? Util.alpha(Qt.darker(Commons.Color.background, 1.25), window.backgroundBlurOpacity * 0.5)
         : Util.alpha(Commons.Color.foreground, 0.14 * Math.min(1, window.backgroundOpacity / 0.9))
       border.width: roundedGlass ? 2 : Math.min(1, Style.normalBorderWidth)

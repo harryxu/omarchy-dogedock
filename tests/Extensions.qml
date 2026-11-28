@@ -1162,6 +1162,26 @@ ShellRoot {
         "The rounded selection should restore the live Dock corner radius")
       return true
     }},
+    { name: "lighten the Dock in both dark and light themes", run: function() {
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var background = Commons.Color.background
+      var foreground = Commons.Color.foreground
+      try {
+        Commons.Color.background = "#101315"
+        Commons.Color.foreground = "#cacccc"
+        expect(Qt.rgba(plate.color.r, plate.color.g, plate.color.b, 1).toString() === "#313436",
+          "The Dock should retain the foreground tint in a dark theme")
+        Commons.Color.background = "#fffcf0"
+        Commons.Color.foreground = "#100f0f"
+        expect(plate.color.g > Commons.Color.background.g && plate.color.b > Commons.Color.background.b
+          && plate.color.r > plate.color.b,
+          "Switching to a light theme should brighten the Dock while retaining some of the theme hue")
+      } finally {
+        Commons.Color.background = background
+        Commons.Color.foreground = foreground
+      }
+      return true
+    }},
     { name: "preview Dock background transparency without saving", run: function() {
       Commons.Style.reduceMotion = true
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
