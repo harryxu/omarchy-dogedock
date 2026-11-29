@@ -203,27 +203,35 @@ function pinsInOrder(order, pinned, allPinned) {
   return result
 }
 
-// The window a click on an app brings forward. Windows on the workspace in
-// front of the user come first, then minimized ones, which come back to it,
-// and only then those on other workspaces. Clicking again while one of them
-// is focused moves on to the next in that order. Windows are
-// { workspaceId, minimized, activated }.
-function pickWindow(windows, workspaceId) {
+// Hyprland reports the most recent window as 0 and windows outside the
+// history as -1. Keep workspace order as a fallback when history is missing.
+function pickWindow(windows, workspaceId, clients) {
   var list = windows || []
   if (list.length === 0) return -1
 
-  function rank(window) {
-    if (window.minimized) return 1
-    return window.workspaceId === workspaceId ? 0 : 2
+  var history = Object.create(null)
+  if (Array.isArray(clients)) {
+    for (var i = 0; i < clients.length; i++) {
+      var client = clients[i]
+      if (client.address && Number.isInteger(client.focusHistoryID) && client.focusHistoryID >= 0)
+        history[client.address.replace(/^0x/i, "")] = client.focusHistoryID
+    }
   }
 
-  var order = list.map(function(window, index) { return index })
-  order.sort(function(a, b) { return rank(list[a]) - rank(list[b]) || a - b })
-
-  for (var i = 0; i < order.length; i++) {
-    if (list[order[i]].activated) return order[(i + 1) % order.length]
+  var selected = 0
+  var bestHistory = Infinity
+  var bestFallback = Infinity
+  for (var j = 0; j < list.length; j++) {
+    var window = list[j]
+    var focus = history[String(window.address || "").replace(/^0x/i, "")] ?? Infinity
+    var fallback = window.activated ? 0 : window.minimized ? 2 : window.workspaceId === workspaceId ? 1 : 3
+    if (focus < bestHistory || (focus === bestHistory && fallback < bestFallback)) {
+      selected = j
+      bestHistory = focus
+      bestFallback = fallback
+    }
   }
-  return order[0]
+  return selected
 }
 
 

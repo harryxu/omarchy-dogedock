@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clicking an app icon brings forward its most recently focused window, even after switching windows outside the Dock.
 - Adjust Dock background transparency with a live slider in General settings.
 - Choose a translucent or blurred Dock background, or follow the system animation setting.
 - Choose square or rounded Dock corners in General settings.

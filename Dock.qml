@@ -248,20 +248,48 @@ Item {
   function activate(item) {
     if (!item) return
     if (item.windows.length === 0) {
+      activationQuery.appKey = ""
       root.launch(item)
       return
     }
-    var monitor = Hyprland.focusedMonitor
-    var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
-    var index = DockModel.pickWindow(item.windows.map(function(window) {
-      return { workspaceId: window.workspaceId, minimized: window.minimized, activated: window.toplevel.activated }
-    }), workspaceId)
-    root.bringForward(item.windows[index])
+    if (item.windows.length === 1) {
+      root.bringForward(item.windows[0])
+      return
+    }
+    // The compositor's current history includes focus changes from outside
+    // the Dock and remains available after a shell restart.
+    activationQuery.appKey = item.key
+    activationQuery.running = true
+  }
+
+  Process {
+    id: activationQuery
+
+    property string appKey: ""
+    command: ["hyprctl", "-j", "clients"]
+    stdout: StdioCollector { id: activationOutput }
+
+    onExited: function(exitCode) {
+      var item = appKey ? root.itemFor(appKey) : null
+      if (!item || item.windows.length === 0) return
+      var clients = null
+      if (exitCode === 0) {
+        try { clients = JSON.parse(activationOutput.text) } catch (error) {}
+      }
+      var monitor = Hyprland.focusedMonitor
+      var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
+      var index = DockModel.pickWindow(item.windows.map(function(window) {
+        return { address: window.address, workspaceId: window.workspaceId, minimized: window.minimized,
+          activated: window.toplevel.activated }
+      }), workspaceId, clients)
+      root.bringForward(item.windows[index])
+    }
   }
 
   // A window the dock brings forward lands on top of the others, focused; a
   // minimized one first comes back to the workspace in front of the user.
   function bringForward(window) {
+    activationQuery.appKey = ""
     var address = String(window.address || "")
     if (!address) {
       window.toplevel.activate()

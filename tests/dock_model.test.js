@@ -73,7 +73,7 @@ test("App IDs matching object properties still group and reorder", () => {
   assert.deepEqual(dock.orderItems(items, order), [items[1], items[0]])
 })
 
-test("Window activation prefers the current workspace, then minimized, then other workspaces", () => {
+test("Window activation falls back to the focused window and workspace when history is unavailable", () => {
   const windows = [
     { workspaceId: 2 },
     { workspaceId: -2, minimized: true },
@@ -84,9 +84,30 @@ test("Window activation prefers the current workspace, then minimized, then othe
   assert.equal(dock.pickWindow(windows, 1), 2)
   assert.equal(dock.pickWindow(windows, 3), 1)
 
-  for (const [active, next] of [[2, 3], [3, 1], [1, 0], [0, 2]]) {
-    assert.equal(dock.pickWindow(windows.map((window, index) => ({ ...window, activated: index === active })), 1), next)
-  }
+  assert.equal(dock.pickWindow(windows.map((window, index) => ({ ...window, activated: index === 3 })), 1), 3)
+})
+
+test("Window activation uses compositor focus history across apps and workspaces", () => {
+  const b1 = { address: "0xb1", workspaceId: 1 }
+  const b2 = { address: "b2", workspaceId: 1 }
+  const clients = [
+    { address: "0xb1", focusHistoryID: 2 },
+    { address: "0xb2", focusHistoryID: 1 },
+    { address: "0xa", focusHistoryID: 0 }
+  ]
+  assert.equal(dock.pickWindow([b1, b2], 1, clients), 1)
+  assert.equal(dock.pickWindow([b1, { ...b2, workspaceId: 2 }], 1, clients), 1)
+  assert.equal(dock.pickWindow([b1, { ...b2, workspaceId: -2, minimized: true }], 1, clients), 1)
+
+  clients[1].focusHistoryID = 0
+  clients[2].focusHistoryID = 1
+  assert.equal(dock.pickWindow([b1, { ...b2, activated: true }], 1, clients), 1)
+  assert.equal(dock.pickWindow([b1], 1, clients), 0)
+
+  clients[0].focusHistoryID = -1
+  assert.equal(dock.pickWindow([b1, { ...b2, workspaceId: 2 }], 1, clients), 1)
+  clients[1].focusHistoryID = -1
+  assert.equal(dock.pickWindow([b1, b2], 1, clients), 0)
 })
 
 test("Windows without an app ID can map to desktop entries by title", () => {

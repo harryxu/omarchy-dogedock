@@ -17,6 +17,17 @@ count = root / "trash-count"
 if command == "omarchy-shell":
     sys.exit(0)
 
+if command == "hyprctl":
+    if args == ["-j", "clients"]:
+        print((root / "hyprland-clients.json").read_text())
+    elif args == ["-j", "layers"]:
+        print("{}")
+    elif len(args) == 2 and args[0] == "eval":
+        (root / "hyprland-activation.lua").write_text(args[1])
+    else:
+        sys.exit(f"Unexpected hyprctl command: {args}")
+    sys.exit(0)
+
 if command == "omarchy":
     if len(args) != 4 or args[:3] != ["theme", "bg", "set"] or not Path(args[3]).is_relative_to(root):
         sys.exit(f"Unexpected omarchy command: {args}")

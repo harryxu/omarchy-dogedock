@@ -55,6 +55,15 @@ ShellRoot {
   AppWindow { id: secondWindow; title: "Checklist" }
 
   FileView {
+    id: activationScript
+    path: test.fixture + "/hyprland-activation.lua"
+    watchChanges: true
+    printErrors: false
+
+    onFileChanged: reload()
+  }
+
+  FileView {
     id: privateFixtureSettings
     path: Quickshell.env("XDG_CONFIG_HOME") + "/harryxu.dogedock/settings.json"
     atomicWrites: true
@@ -373,6 +382,22 @@ ShellRoot {
         "Closed windows should leave the open menu")
       dock.testToplevels = []
       expect(!extensionWindow.menuOpen, "The menu should close when the unpinned app leaves the Dock")
+      return true
+    }},
+    { name: "request app activation after its second window was focused outside the Dock", run: function() {
+      dock.testToplevels = [
+        { address: "b1", wayland: firstWindow, workspace: { id: 1 } },
+        { address: "b2", wayland: secondWindow, workspace: { id: 1 } },
+      ]
+      dock.activate(dock.itemFor(firstWindow.appId))
+      return true
+    }},
+    { name: "bring forward the window most recently focused outside the Dock", run: function() {
+      var script = activationScript.text()
+      if (!script) return false
+      expect(script.includes('hl.dsp.focus({ window = "address:0xb2" })'),
+        "Clicking the app should focus its second window after b1, b2, a")
+      dock.testToplevels = []
       return true
     }},
     { name: "load valid extensions and skip invalid or disabled entries", run: function() {

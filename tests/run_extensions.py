@@ -201,8 +201,13 @@ QtObject {
 
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    for command in ("gio", "notify-send", "omarchy", "omarchy-shell"):
+    for command in ("gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
         (bin_dir / command).symlink_to(TESTS / "fake_command.py")
+    write_json(root / "hyprland-clients.json", [
+        {"address": "0xb1", "focusHistoryID": 2},
+        {"address": "0xb2", "focusHistoryID": 1},
+        {"address": "0xa", "focusHistoryID": 0},
+    ])
     wallpapers = root / "Pictures # 100%"
     wallpapers.mkdir()
     png = base64.b64decode(
