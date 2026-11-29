@@ -1,15 +1,21 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
 - Clicking an app icon brings forward its most recently focused window, even after switching windows outside the Dock.
+- Improve Dock icon matching for Wayland windows without an app ID.
+- Keep the Dock inset from the screen edge when its size changes.
 - Adjust Dock background transparency with a live slider in General settings.
 - Choose a translucent or blurred Dock background, or follow the system animation setting.
 - Choose square or rounded Dock corners in General settings.
+- Match the Dock background and outline to light and dark themes, with blur that follows the rounded corners.
+- Dock settings fit narrow screens, and extension rows can be toggled with the keyboard.
 - Enable Wallpaper to set a single image or rotate through the images in a directory.
 - The optional Wallpaper Dock icon opens a menu for changing the source, choosing the rotation order, and saving a copy of the current wallpaper.
 - Enabled extensions can provide their own settings page with a sidebar entry and a Settings button in the extension list.
 - Trash opens a compact confirmation window when emptying the Trash. Extensions that used the old `confirmation` menu field must provide their own dialog.
+
+[Compare v0.2.0 and v0.3.0](https://github.com/harryxu/omarchy-dogedock/compare/v0.2.0...v0.3.0)
 
 ## v0.2.0
 
