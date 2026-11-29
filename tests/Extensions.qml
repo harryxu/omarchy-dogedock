@@ -1286,7 +1286,7 @@ ShellRoot {
       var region = extensionWindow.backgroundBlurRegion
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
-      expect(backdrop.item?.backdropNamespace === "dogedock-backdrop",
+      expect(backdrop.item?.backdropNamespace === "harryxu-panel-blur-backdrop",
         "Explicit blur should map the layer that can enable Hyprland blur")
       expect(region && region.radius > 0 && region.radius < plate.radius && region.width < plate.width
         && region.height < plate.height && plate.border.width === 2,

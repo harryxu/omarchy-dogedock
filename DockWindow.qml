@@ -8,6 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "DockBlur.js" as DockBlur
 import "DockModel.js" as DockModel
+import "PanelBlur.js" as PanelBlur
 
 // One screen's dock. It stays mapped across workspace changes and limits
 // input to its visible contents and the auto-hide trigger.
@@ -478,7 +479,7 @@ PanelWindow {
 
   Component {
     id: explicitBackdrop
-    BlurBackdrop { backdropNamespace: DockBlur.backdropNamespace }
+    BlurBackdrop { backdropNamespace: PanelBlur.backdropNamespace }
   }
 
   Component {

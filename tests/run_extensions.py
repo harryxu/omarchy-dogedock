@@ -33,6 +33,7 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
+        "PanelBlur.js",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"

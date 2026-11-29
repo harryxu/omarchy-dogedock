@@ -6,6 +6,7 @@ import qs.Commons
 import "DockBlur.js" as DockBlur
 import "DockModel.js" as DockModel
 import "ExtensionSettingsModel.js" as ExtensionSettingsModel
+import "PanelBlur.js" as PanelBlur
 import "settings"
 
 // An app dock for every workspace layout, with pinned apps, running apps,
@@ -414,7 +415,7 @@ Item {
       if (name === "configreloaded" || name === "fullscreen") root.refresh()
       if (name === "configreloaded") blurLayerSetup.request()
       if ((name === "openlayer" || name === "closelayer")
-        && event.data !== DockBlur.backdropNamespace && event.data !== DockBlur.systemBackdropNamespace)
+        && event.data !== PanelBlur.backdropNamespace && event.data !== DockBlur.systemBackdropNamespace)
         root.scheduleDockLayerRefresh()
     }
   }
@@ -457,7 +458,7 @@ Item {
     property bool ready: false
     property bool pending: false
 
-    command: ["hyprctl", "eval", DockBlur.layerSetupCommand()]
+    command: ["hyprctl", "eval", PanelBlur.setupCommand() + DockBlur.systemLayerSetupCommand()]
 
     function request() {
       if (running) pending = true

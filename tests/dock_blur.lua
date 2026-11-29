@@ -1,6 +1,5 @@
-local namespace = "dogedock-backdrop"
+local namespace = "harryxu-panel-blur-backdrop"
 local systemNamespace = "dogedock-system-backdrop"
-local switcherNamespace = "harryxu-super-switcher-backdrop"
 local enabled = "decoration.blur.enabled"
 local original = {
   [enabled] = false,
@@ -15,33 +14,32 @@ local original = {
   ["decoration.blur.vibrancy_darkness"] = 0.0,
 }
 
-local config, events, changes, rules, deferred, notices
+local config, events, changes, rules, notices
 
 local function reset(systemBlur, layers)
-  config, events, changes, rules, deferred, notices = {}, {}, 0, 0, nil, {}
+  config, events, changes, rules, notices = {}, {}, 0, {}, {}
   for key, value in pairs(original) do config[key] = value end
   config[enabled] = systemBlur
   local env = setmetatable({
     hl = {
       layer_rule = function(rule)
-        assert(rule.match.namespace == "^(" .. namespace .. "|" .. systemNamespace .. ")$" and rule.order > 0 and rule.no_anim)
-        rules = rules + 1
+        local match = rule.match.namespace
+        assert((match == "^" .. namespace .. "$" or match == "^" .. systemNamespace .. "$")
+          and rule.order > 0 and rule.no_anim)
+        assert(not rules[match], "duplicate layer rule for " .. match)
+        rules[match] = true
       end,
       on = function(event, handler)
         assert(not events[event], "duplicate handler for " .. event)
         events[event] = handler
       end,
       get_layers = function(filter)
-        assert(filter.namespace == namespace or filter.namespace == switcherNamespace)
+        assert(filter.namespace == namespace)
         local matches = {}
         for _, layer in ipairs(layers) do
           if layer.namespace == filter.namespace then table.insert(matches, layer) end
         end
         return matches
-      end,
-      timer = function(handler, options)
-        assert(not deferred and options.type == "oneshot" and options.timeout > 0)
-        deferred = handler
       end,
       dsp = { event = function(message) return message end },
       dispatch = function(message) table.insert(notices, message) end,
@@ -59,7 +57,7 @@ local function reset(systemBlur, layers)
   local setup = assert(loadfile(arg[1], "t", env))
   setup()
   setup()
-  assert(rules == 1)
+  assert(rules["^" .. namespace .. "$"] and rules["^" .. systemNamespace .. "$"])
   assert(#notices == 2 and notices[2] == "harryxu.dogedock blur " .. tostring(config[enabled]),
     "each Shell startup should receive the compositor's blur state")
 end
@@ -76,9 +74,10 @@ local second = { namespace = namespace, address = "0x2", mapped = true }
 local unmapped = { namespace = namespace, address = "0x3", mapped = false }
 local other = { namespace = namespace .. "-other", address = "0x4", mapped = true }
 local front = { namespace = "omarchy-dock", address = "0x5", mapped = true }
-local switcher = { namespace = switcherNamespace, address = "0x6", mapped = true }
+local switcher = { namespace = namespace, address = "0x6", mapped = true }
 local switcherFront = { namespace = "harryxu-super-switcher", address = "0x7", mapped = true }
 local system = { namespace = systemNamespace, address = "0x8", mapped = true }
+local switcherSystem = { namespace = "harryxu-super-switcher-system-backdrop", address = "0x9", mapped = true }
 
 reset(false, { system })
 events["layer.opened"](system)
@@ -97,6 +96,7 @@ assert(notices[4] == "harryxu.dogedock blur false")
 reset(false, {})
 events["layer.opened"](first)
 events["layer.opened"](system)
+events["layer.opened"](switcherSystem)
 events["layer.closed"](first)
 assertRestored()
 
@@ -116,28 +116,16 @@ assert(changes == 1 and config[enabled])
 events["layer.closed"](second)
 assertRestored()
 
--- The switcher sees blur already enabled when it opens over the revealed Dock.
-reset(false, {})
-events["layer.opened"](first)
-events["layer.opened"](switcher)
-events["layer.closed"](first)
-assert(config[enabled] and changes == 1, "hiding the Dock disabled the visible switcher's blur")
-events["layer.closed"](switcher)
-assertRestored()
-
--- If Super Switcher enabled blur first, it may restore settings after our handler.
-reset(false, {})
-events["layer.opened"](switcher)
-assert(not config[enabled] and changes == 0)
-config[enabled] = true
-events["layer.opened"](first)
-events["layer.closed"](switcher)
-assert(changes == 0 and deferred)
-config[enabled] = false
-deferred()
-assert(config[enabled] and changes == 1, "closing the switcher disabled the visible Dock's blur")
-events["layer.closed"](first)
-assertRestored()
+-- Each plugin can open first and close while the other one still needs blur.
+for _, order in ipairs({ { first, switcher }, { switcher, first } }) do
+  reset(false, {})
+  events["layer.opened"](order[1])
+  events["layer.opened"](order[2])
+  events["layer.closed"](order[1])
+  assert(config[enabled] and changes == 1, "closing one plugin's backdrop disabled the other")
+  events["layer.closed"](order[2])
+  assertRestored()
+end
 
 reset(false, { first, switcher })
 events["layer.closed"](first)

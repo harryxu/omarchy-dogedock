@@ -27,6 +27,29 @@ The [local checkout setup](docs/development.md#develop-from-a-local-checkout) de
 
 Implement Dock extensions through the existing host interfaces. If those interfaces cannot support a required extension feature, explain the interface gap and proposed host changes to the user and obtain explicit confirmation before modifying host code. An extension development request alone does not authorize changes to the DogeDock host.
 
+## Shared Hyprland blur
+
+DogeDock and Omarchy Super Switcher use `harryxu-panel-blur-backdrop` for
+explicit Blur. Both ship the same `PanelBlur.js` so either plugin can register
+the shared Hyprland callbacks once per Lua session. Match the namespace
+exactly and track mapped backdrops by `layer.address`. Borrow Hyprland's
+`decoration.blur.*` settings when blur is off and restore the saved values
+after the last explicit backdrop closes.
+
+Follow system reads the compositor state and uses per-plugin namespaces.
+
+| Plugin | Follow system |
+| --- | --- |
+| DogeDock | `dogedock-system-backdrop` |
+| Super Switcher | `harryxu-super-switcher-system-backdrop` |
+
+For a namespace or handoff change, update both copies of this section,
+`PanelBlur.js`, and the affected regression tests together. Verify both plugins
+together before release. With global blur initially off, reveal the auto-hidden
+Dock and open Super Switcher with `Super+Tab`. Check blur with each backdrop
+closed first, restoration of every saved value after both close, and read-only
+Follow system behavior.
+
 ## Validation
 
 Run `bash tests/run_all.sh` from the repository root on Omarchy. It runs the test suites and `omarchy plugin validate .` to check the manifest and entry points. The suite needs Node.js, Quickshell, `jq`, the system Python with PyGObject and Gio/GioUnix, and the installed Omarchy Shell QML modules.
