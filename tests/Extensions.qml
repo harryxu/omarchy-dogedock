@@ -1204,6 +1204,7 @@ ShellRoot {
       var revealed = extensionWindow.revealed
       try {
         extensionWindow.revealed = true
+        dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
         for (var translucent of [true, false]) {
           Commons.Style.reduceMotion = translucent
           expect(plate.roundedGlass === !translucent, "Check the outline in both translucent and rounded glass modes")
@@ -1225,6 +1226,7 @@ ShellRoot {
         Commons.Color.background = background
         Commons.Color.foreground = foreground
         Commons.Style.reduceMotion = reduceMotion
+        dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
         extensionWindow.revealed = revealed
       }
       return true
@@ -1255,16 +1257,26 @@ ShellRoot {
         "The slider and background should agree with the saved percentage")
       return true
     }},
-    { name: "follow system animation settings by default", run: function() {
+    { name: "follow the system blur and animation settings by default", run: function() {
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       expect(dropdown && dropdown.value === "system", "Existing installs should default to Follow system")
       expect(dropdown.options.map(function(option) { return option.value }).join(",") === "translucent,blur,system",
         "The background style dropdown should offer all three modes")
       Commons.Style.reduceMotion = false
       extensionWindow.revealed = true
+      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
+      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      expect(!extensionWindow.backgroundBlurRegion && !backdrop.item && Math.abs(plate.color.a - 0.35) < 0.01,
+        "Follow system should use translucency while the compositor's blur is disabled")
+      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
       if (!extensionWindow.backgroundBlurRegion) return false
+      expect(backdrop.item?.backdropNamespace === "dogedock-system-backdrop",
+        "Follow system should map its own blur layer when compositor blur and animations are enabled")
       Commons.Style.reduceMotion = true
       expect(!extensionWindow.backgroundBlurRegion, "System mode should turn blur off when animations are disabled")
+      expect(!backdrop.item && extensionWindow.visible, "Disabling animations should unmap only the blur layer")
+      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
       dropdown.value = "blur"
       dropdown.changed("blur")
       return true
@@ -1273,6 +1285,9 @@ ShellRoot {
       if (dock.backgroundStyle !== "blur") return false
       var region = extensionWindow.backgroundBlurRegion
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
+      expect(backdrop.item?.backdropNamespace === "dogedock-backdrop",
+        "Explicit blur should map the layer that can enable Hyprland blur")
       expect(region && region.radius > 0 && region.radius < plate.radius && region.width < plate.width
         && region.height < plate.height && plate.border.width === 2,
         "The two-pixel rounded outline should cover the inset blur boundary")
@@ -1288,6 +1303,9 @@ ShellRoot {
       dock.previewBackgroundTransparency = 100
       expect(!extensionWindow.backgroundBlurRegion && extensionWindow.backgroundBlurOpacity === 0 && plate.border.color.a === 0,
         "A fully transparent Dock should release its blur region and hide its outline")
+      expect(!backdrop.item && extensionWindow.visible, "100 percent transparency should unmap only the blur layer")
+      dock.previewBackgroundTransparency = 0
+      expect(!backdrop.item, "A fully opaque Dock should not map the blur layer")
       dock.previewBackgroundTransparency = -1
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       dropdown.value = "translucent"
@@ -1298,6 +1316,8 @@ ShellRoot {
       if (dock.backgroundStyle !== "translucent") return false
       Commons.Style.reduceMotion = false
       expect(!extensionWindow.backgroundBlurRegion, "Translucent mode should never request blur")
+      expect(!findNamedObject(extensionWindow.contentItem, "dockBackdrop").item,
+        "Translucent mode should leave the blur layer unmapped")
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       dropdown.value = "system"
       dropdown.changed("system")
@@ -1305,10 +1325,16 @@ ShellRoot {
     }},
     { name: "save the system background mode", run: function() {
       if (dock.backgroundStyle !== "system") return false
-      expect(extensionWindow.backgroundBlurRegion, "Selecting Follow system should restore blur while animations are enabled")
+      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
+      expect(!extensionWindow.backgroundBlurRegion && !backdrop.item,
+        "Returning to Follow system with compositor blur off should produce a translucent background")
+      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
+      expect(extensionWindow.backgroundBlurRegion, "Follow system should respond to compositor blur being enabled")
       dock.settingsPanel.close()
       extensionWindow.revealed = false
       expect(!extensionWindow.backgroundBlurRegion, "A hidden Dock should release its blur region")
+      expect(!backdrop.item && extensionWindow.visible,
+        "Auto-hide should unmap the blur layer while leaving the edge trigger available")
       return true
     }}
   ]

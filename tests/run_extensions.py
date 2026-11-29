@@ -31,14 +31,16 @@ def prepare_fixture(root):
     plugin = root / "DogeDock"
     plugin.mkdir()
     for filename in (
-        "Dock.qml", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
+        "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"
     dock = dock_file.read_text(encoding="utf-8")
     assert dock.count("Hyprland.toplevels.values") == 1, "Update the Dock window list fixture"
-    dock = dock.replace("  property var manifest: null", "  property var manifest: null\n  property var testToplevels: []")
+    dock = dock.replace("  property var manifest: null",
+                        "  property var manifest: null\n  property var testToplevels: []\n  signal testHyprlandEvent(var event)")
+    dock = dock.replace("target: Hyprland\n    function onRawEvent", "target: root\n    function onTestHyprlandEvent")
     dock_file.write_text(dock.replace("Hyprland.toplevels.values", "root.testToplevels"), encoding="utf-8")
     surfaces = plugin / "test_surfaces"
     surfaces.mkdir()
@@ -46,6 +48,7 @@ def prepare_fixture(root):
     shutil.copy2(TESTS / "DockSurface.qml", surfaces / "DockSurface.qml")
     dock_window = (REPO / "DockWindow.qml").read_text(encoding="utf-8")
     dock_window = 'import "test_surfaces" as TestSurfaces\n' + dock_window.replace("PanelWindow {", "TestSurfaces.DockSurface {")
+    dock_window = dock_window.replace("    id: backdropLoader\n", '    id: backdropLoader\n    objectName: "dockBackdrop"\n')
     dock_window = re.sub(
         r'(?m)^ {2,4}(?:WlrLayershell\.\w+:|BackgroundEffect\.blurRegion:|HyprlandWindow\.opacity:|'
         r'visible: window\.surfacesReady|onBackingWindowVisibleChanged:|color: "transparent"|exclusionMode:|'
@@ -274,6 +277,7 @@ def run(root):
     print(result.stdout, end="")
     if "PASS: DogeDock extension integration" not in result.stdout:
         raise RuntimeError("Quickshell exited before the integration assertions finished")
+    subprocess.run(["lua", str(TESTS / "dock_blur.lua"), str(root / "hyprland-dock-blur.lua")], timeout=5, check=True)
 
     shell = json.loads(config.read_text(encoding="utf-8"))
     assert shell["idle"] == {"lock": 300}, shell

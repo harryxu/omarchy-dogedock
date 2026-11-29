@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
+import "DockBlur.js" as DockBlur
 import "DockModel.js" as DockModel
 import "ExtensionSettingsModel.js" as ExtensionSettingsModel
 import "settings"
@@ -26,6 +27,7 @@ Item {
   readonly property string cornerStyle: preferences.cornerStyle
   readonly property string backgroundStyle: preferences.backgroundStyle
   readonly property int backgroundTransparency: preferences.backgroundTransparency
+  property bool systemBlurEnabled: false
   readonly property bool savingExtension: preferences.savingExtension || extensions.importing
   readonly property string extensionSaveError: extensions.importError || preferences.extensionSaveError
   property int previewSizeLevel: 0
@@ -393,16 +395,27 @@ Item {
     root.scheduleDockLayerRefresh()
   }
 
-  Component.onCompleted: syncItemModel()
+  Component.onCompleted: {
+    syncItemModel()
+    blurLayerSetup.request()
+  }
 
   Connections {
     target: Hyprland
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
+      if (name === "custom") {
+        if (event.data === DockBlur.blurStateEvent + "true") root.systemBlurEnabled = true
+        else if (event.data === DockBlur.blurStateEvent + "false") root.systemBlurEnabled = false
+        return
+      }
       // Hyprland's window and workspace lists do not follow fullscreen on
       // their own.
       if (name === "configreloaded" || name === "fullscreen") root.refresh()
-      if (name === "openlayer" || name === "closelayer") root.scheduleDockLayerRefresh()
+      if (name === "configreloaded") blurLayerSetup.request()
+      if ((name === "openlayer" || name === "closelayer")
+        && event.data !== DockBlur.backdropNamespace && event.data !== DockBlur.systemBackdropNamespace)
+        root.scheduleDockLayerRefresh()
     }
   }
 
@@ -418,6 +431,7 @@ Item {
 
   // The compositor can offset the Dock when surfaces share a screen edge.
   property var dockLayers: ({})
+  readonly property bool blurLayerReady: blurLayerSetup.ready
 
   function refreshDockLayers() {
     root.dockLayers = ({})
@@ -435,6 +449,28 @@ Item {
     readonly property int debounceMs: 60
     interval: debounceMs
     onTriggered: dockLayerQuery.running = true
+  }
+
+  Process {
+    id: blurLayerSetup
+
+    property bool ready: false
+    property bool pending: false
+
+    command: ["hyprctl", "eval", DockBlur.layerSetupCommand()]
+
+    function request() {
+      if (running) pending = true
+      else running = true
+    }
+
+    onExited: {
+      // Give Hyprland the stacking rule before the first backdrop maps.
+      ready = true
+      if (!pending) return
+      pending = false
+      running = true
+    }
   }
 
   Process {

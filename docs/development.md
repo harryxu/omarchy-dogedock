@@ -26,7 +26,7 @@ To remove the development link, disable DogeDock first, then run `unlink ~/.conf
 
 ## Validation
 
-Run `bash tests/run_all.sh` from the project root to run the automated tests and validate the plugin. The test suite also needs Node.js. See [validation in AGENTS.md](../AGENTS.md#validation) for dependencies, individual test commands, and live Shell checks.
+Run `bash tests/run_all.sh` from the project root to run the automated tests and validate the plugin. The test suite also needs Node.js and Lua. See [validation in AGENTS.md](../AGENTS.md#validation) for dependencies, individual test commands, and live Shell checks.
 
 ## Write a Dock extension
 

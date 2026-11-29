@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "DockBlur.js" as DockBlur
 import "DockModel.js" as DockModel
 
 // One screen's dock. It stays mapped across workspace changes and limits
@@ -52,10 +53,12 @@ PanelWindow {
   readonly property bool settingsOpen: !!dock && dock.settingsPanel.visible && dock.settingsPanel.screen === screen
   readonly property bool tucked: autohide && !(revealed || menuOpen || settingsOpen || dragging || insertIndex >= 0 || fileDrop.active)
   readonly property bool contentShown: shown && !tucked
-  readonly property bool blurBackground: dock?.backgroundStyle === "blur"
-    || ((dock?.backgroundStyle ?? "system") === "system" && !Style.reduceMotion)
+  readonly property bool explicitBlurBackground: dock?.backgroundStyle === "blur"
+  readonly property bool blurBackground: explicitBlurBackground
+    || (dock?.backgroundStyle === "system" && dock.systemBlurEnabled && !Style.reduceMotion)
   readonly property Region backgroundBlurRegion: blurBackground && contentShown && backgroundOpacity > 0 && backgroundOpacity < 1
-    && plateBlur.x < backdrop.implicitWidth && plateBlur.y < backdrop.implicitHeight
+    && plateBlur.width > 0 && plateBlur.height > 0
+    && plateBlur.x < backdropGeometry.width && plateBlur.y < backdropGeometry.height
     && plateBlur.x + plateBlur.width > 0 && plateBlur.y + plateBlur.height > 0
     ? plateBlur : null
   // Keep fine details blurred until the final portion of the transparency slider.
@@ -415,8 +418,7 @@ PanelWindow {
     return Math.max(window.gap, Math.min(window.height - popup.height - window.gap, center - popup.height / 2))
   }
 
-  // Map the backdrop first so Hyprland draws the interactive Dock above it.
-  visible: window.surfacesReady && !remapGuard.remapping && backdrop.backingWindowVisible
+  visible: window.surfacesReady && !remapGuard.remapping
   color: "transparent"
   WlrLayershell.namespace: window.layerNamespace
   WlrLayershell.layer: WlrLayer.Top
@@ -440,46 +442,70 @@ PanelWindow {
   implicitWidth: window.vertical ? window.edgeInset + window.dockDepth + window.popupRoom : 0
   implicitHeight: window.vertical ? 0 : window.edgeInset + window.dockDepth + window.horizontalPopupRoom
 
-  PanelWindow {
-    id: backdrop
+  QtObject {
+    id: backdropGeometry
 
-    readonly property point dockOrigin: screen ? window.origin() : Qt.point(0, 0)
+    readonly property point dockOrigin: window.screen ? window.origin() : Qt.point(0, 0)
     readonly property int leftEdge: Math.max(0, body.restingX - (window.position === "left" ? window.edgeInset : 0))
     readonly property int topEdge: Math.max(0, body.restingY - (window.position === "top" ? window.edgeInset : 0))
     readonly property int rightEdge: Math.min(window.width, body.restingX + body.width
       + (window.position === "right" ? window.edgeInset : 0))
     readonly property int bottomEdge: Math.min(window.height, body.restingY + body.height
       + (window.position === "bottom" ? window.edgeInset : 0))
+    readonly property int width: Math.max(1, rightEdge - leftEdge)
+    readonly property int height: Math.max(1, bottomEdge - topEdge)
+  }
+
+  Region {
+    id: plateBlur
+
+    // Keep the integer blur boundary under the antialiased outline.
+    readonly property int edgeInset: 1
+    x: Math.ceil(body.x) - backdropGeometry.leftEdge + edgeInset
+    y: Math.ceil(body.y) - backdropGeometry.topEdge + edgeInset
+    width: Math.max(0, Math.floor(body.x + body.width) - backdropGeometry.leftEdge - x - edgeInset)
+    height: Math.max(0, Math.floor(body.y + body.height) - backdropGeometry.topEdge - y - edgeInset)
+    radius: Math.max(0, Math.ceil(plate.radius) - edgeInset)
+  }
+
+  Loader {
+    id: backdropLoader
+
+    // Wayland assigns the namespace when the surface is first created.
+    active: window.visible && window.dock?.blurLayerReady === true && !!window.backgroundBlurRegion
+    sourceComponent: window.explicitBlurBackground ? explicitBackdrop : systemBackdrop
+  }
+
+  Component {
+    id: explicitBackdrop
+    BlurBackdrop { backdropNamespace: DockBlur.backdropNamespace }
+  }
+
+  Component {
+    id: systemBackdrop
+    BlurBackdrop { backdropNamespace: DockBlur.systemBackdropNamespace }
+  }
+
+  component BlurBackdrop: PanelWindow {
+    required property string backdropNamespace
 
     screen: window.screen
-    visible: window.surfacesReady && !remapGuard.remapping
+    visible: true
     color: "transparent"
-    WlrLayershell.namespace: "dogedock-backdrop"
+    WlrLayershell.namespace: backdropNamespace
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     exclusionMode: ExclusionMode.Ignore
     anchors { top: true; left: true }
     margins {
-      left: Math.round(backdrop.dockOrigin.x) + backdrop.leftEdge
-      top: Math.round(backdrop.dockOrigin.y) + backdrop.topEdge
+      left: Math.round(backdropGeometry.dockOrigin.x) + backdropGeometry.leftEdge
+      top: Math.round(backdropGeometry.dockOrigin.y) + backdropGeometry.topEdge
     }
-    implicitWidth: window.blurBackground ? Math.max(1, rightEdge - leftEdge) : 1
-    implicitHeight: window.blurBackground ? Math.max(1, bottomEdge - topEdge) : 1
+    implicitWidth: backdropGeometry.width
+    implicitHeight: backdropGeometry.height
     mask: Region {}
     BackgroundEffect.blurRegion: window.backgroundBlurRegion
     HyprlandWindow.opacity: window.backgroundBlurOpacity
-
-    Region {
-      id: plateBlur
-
-      // Keep the integer blur boundary under the antialiased outline.
-      readonly property int edgeInset: 1
-      x: Math.ceil(body.x) - backdrop.leftEdge + edgeInset
-      y: Math.ceil(body.y) - backdrop.topEdge + edgeInset
-      width: Math.max(0, Math.floor(body.x + body.width) - backdrop.leftEdge - x - edgeInset)
-      height: Math.max(0, Math.floor(body.y + body.height) - backdrop.topEdge - y - edgeInset)
-      radius: Math.max(0, Math.ceil(plate.radius) - edgeInset)
-    }
   }
 
   mask: Region {

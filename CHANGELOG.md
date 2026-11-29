@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Keep explicit Dock blur working with every Omarchy menu bar style. Follow system uses ordinary translucency when compositor blur or system animations are off.
+- Keep Super Switcher blurred when the Dock automatically hides after the switcher opens.
+
 ## v0.3.0
 
 - Clicking an app icon brings forward its most recently focused window, even after switching windows outside the Dock.
