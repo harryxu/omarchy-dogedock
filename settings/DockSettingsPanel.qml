@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -187,11 +188,13 @@ FloatingWindow {
           Layout.alignment: Qt.AlignHCenter
           Layout.fillWidth: true
           Layout.maximumWidth: pageContent.width
-          spacing: Style.spacing.md
+          spacing: Style.spacing.xs
 
           Text {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            Layout.preferredWidth: Math.ceil(implicitWidth)
+            Layout.maximumWidth: Layout.preferredWidth
             text: panel.currentGroup.label
             textFormat: Text.PlainText
             color: Commons.Color.popups.text
@@ -199,6 +202,52 @@ FloatingWindow {
             font.pixelSize: Style.font.heading
             elide: Text.ElideRight
           }
+
+          PanelActionButton {
+            id: addExtensionButton
+
+            visible: panel.currentGroup.key === "extensions"
+            enabled: !panel.dock.savingExtension
+            iconText: "+"
+            fontSize: Style.font.heading + Style.space(3)
+            foreground: Commons.Color.popups.text
+            focusable: true
+            Accessible.role: Accessible.Button
+            Accessible.name: qsTr("Add external extension…")
+            Accessible.description: addExtensionTip.text
+            Accessible.onPressAction: clicked()
+            onClicked: if (enabled) picker.open()
+
+            HoverHandler { id: addExtensionHover }
+
+            PanelToolTip {
+              id: addExtensionTip
+
+              visible: addExtensionHover.hovered
+              text: qsTr("Choose a directory containing manifest.json. Only add extensions you trust; they run with your user permissions.")
+              x: -addExtensionButton.x
+              width: Math.min(implicitWidth, header.width)
+            }
+
+            FolderDialog {
+              id: picker
+
+              objectName: "externalExtensionPicker"
+              title: qsTr("Choose an extension directory")
+              onAccepted: {
+                var uri = String(selectedFolder)
+                if (uri.startsWith("file:///")) {
+                  try {
+                    panel.dock.addExternalExtension(decodeURIComponent(uri.slice("file://".length)))
+                  } catch (error) {
+                    console.warn("DogeDock: could not read the selected extension directory", error)
+                  }
+                }
+              }
+            }
+          }
+
+          Item { Layout.fillWidth: true }
 
           Button {
             focusable: true

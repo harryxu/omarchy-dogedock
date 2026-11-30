@@ -1,8 +1,8 @@
 # Hello Extension
 
 This example stays uninstalled until you add it yourself. Open DogeDock's
-**Settings → Extensions → Add external extension…** and select this `helloext`
-directory (the directory containing `manifest.json`).
+**Settings → Extensions**, click **+** beside the page heading, and select this
+`helloext` directory (the directory containing `manifest.json`).
 
 Under **Hello Extension → Names**, enter a name and click **Add**. Each nonblank
 name creates a Dock icon showing its first character. Duplicate names have

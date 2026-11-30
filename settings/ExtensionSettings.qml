@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import qs.Commons
 import qs.Commons as Commons
@@ -12,75 +11,35 @@ ColumnLayout {
   signal openSettingsPanel(string reference)
   spacing: Style.spacing.md
 
-  RowLayout {
-    Layout.fillWidth: true
-    spacing: Style.spacing.md
-
-    Button {
-      text: qsTr("Add external extension…")
-      foreground: Commons.Color.popups.text
-      bordered: true
-      focusable: true
-      enabled: !page.dock.savingExtension
-      Accessible.name: text
-      onClicked: if (enabled) picker.open()
-
-      FolderDialog {
-        id: picker
-
-        objectName: "externalExtensionPicker"
-        title: qsTr("Choose an extension directory")
-        onAccepted: {
-          var uri = String(selectedFolder)
-          if (uri.startsWith("file:///")) {
-            try {
-              page.dock.addExternalExtension(decodeURIComponent(uri.slice("file://".length)))
-            } catch (error) {
-              console.warn("DogeDock: could not read the selected extension directory", error)
-            }
-          }
-        }
-      }
-    }
-
-    Text {
-      id: guideLink
-
-      Layout.fillWidth: true
-      Layout.minimumWidth: 0
-      horizontalAlignment: Text.AlignRight
-      text: qsTr("Write your own extension")
-      textFormat: Text.PlainText
-      color: Commons.Color.accent
-      font.family: Style.font.family
-      font.pixelSize: Style.font.caption
-      font.underline: true
-      font.bold: activeFocus
-      wrapMode: Text.Wrap
-      activeFocusOnTab: true
-      Accessible.role: Accessible.Link
-      Accessible.name: text
-      Accessible.onPressAction: openGuide()
-      Keys.onReturnPressed: openGuide()
-      Keys.onEnterPressed: openGuide()
-
-      function openGuide() {
-        Qt.openUrlExternally("https://github.com/harryxu/omarchy-dogedock/blob/master/docs/extension-development.md")
-      }
-
-      HoverHandler { cursorShape: Qt.PointingHandCursor }
-      TapHandler { onTapped: guideLink.openGuide() }
-    }
-  }
-
   Text {
+    id: guideLink
+
+    Layout.alignment: Qt.AlignRight
     Layout.fillWidth: true
-    text: qsTr("Choose a directory containing manifest.json. Only add extensions you trust; they run with your user permissions.")
+    Layout.minimumWidth: 0
+    Layout.maximumWidth: implicitWidth
+    horizontalAlignment: Text.AlignRight
+    text: qsTr("Write your own extension")
     textFormat: Text.PlainText
-    color: Commons.Color.popups.text
+    color: Commons.Color.accent
     font.family: Style.font.family
     font.pixelSize: Style.font.caption
+    font.underline: true
+    font.bold: activeFocus
     wrapMode: Text.Wrap
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Link
+    Accessible.name: text
+    Accessible.onPressAction: openGuide()
+    Keys.onReturnPressed: openGuide()
+    Keys.onEnterPressed: openGuide()
+
+    function openGuide() {
+      Qt.openUrlExternally("https://github.com/harryxu/omarchy-dogedock/blob/master/docs/extension-development.md")
+    }
+
+    HoverHandler { cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: guideLink.openGuide() }
   }
 
   Repeater {

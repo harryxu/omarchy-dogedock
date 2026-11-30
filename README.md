@@ -69,7 +69,7 @@ Open **Settings → Extensions** to enable extensions and edit their settings. T
 
 ### External extensions
 
-Choose **Add external extension…** and select a directory containing the extension's manifest. DogeDock validates it, adds the extension to the list, and loads it. Both external and built-in extensions can provide a settings page or use the standard inline controls. Disabling one keeps its settings. Removing it unloads the extension and clears its DogeDock configuration while leaving the source directory intact.
+Click **+** beside the **Extensions** heading and select a directory containing the extension's manifest. DogeDock validates it, adds the extension to the list, and loads it. Both external and built-in extensions can provide a settings page or use the standard inline controls. Disabling one keeps its settings. Removing it unloads the extension and clears its DogeDock configuration while leaving the source directory intact.
 
 External extensions run as trusted QML inside Omarchy Shell with your user permissions. Only add code you trust.
 

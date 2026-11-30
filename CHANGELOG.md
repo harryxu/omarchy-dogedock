@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add external extensions with the plus button beside the Extensions heading. Hover over it for installation guidance.
 - Configure Omarchy Super Switcher's background, outline thickness, workspace previews, and shortcut modifiers from an optional DogeDock settings page.
 - Adjust the Dock outline thickness from 0 to 5 pixels in General settings.
 - Match Super Switcher's light and dark panel colors and update the Dock tint and outline live as transparency changes.

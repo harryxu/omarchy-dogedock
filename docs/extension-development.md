@@ -40,7 +40,7 @@ A Dock extension supplies icons with their own state and actions. Extensions can
    }
    ```
 
-4. With DogeDock enabled, open **Settings → Extensions → Add external extension…** and select your extension directory. DogeDock validates `manifest.json` and the QML entry point, saves the directory, and enables the extension. Duplicate directories and IDs are rejected. The directory remains in place; keep it available for future Shell sessions.
+4. With DogeDock enabled, open **Settings → Extensions**, click **+** beside the page heading, and select your extension directory. DogeDock validates `manifest.json` and the QML entry point, saves the directory, and enables the extension. Duplicate directories and IDs are rejected. The directory remains in place; keep it available for future Shell sessions.
 
 5. Click the new icon and hover to check the count. Right-click it and choose **Reset**. Reorder the entries in the array and check that the count survives.
 
