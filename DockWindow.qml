@@ -220,6 +220,8 @@ PanelWindow {
   }
   // The apps button's menu: where the dock sits and whether it hides.
   property bool settingsMenu: false
+  property var forceQuitTargets: []
+  property int appMenuRevision: 0
 
   onExtensionActionsChanged: {
     Qt.callLater(checkExtensionMenu)
@@ -249,6 +251,10 @@ PanelWindow {
     if (!item) return
     window.menuSlot = slot
     window.menuAppKey = item.key
+    var revision = window.appMenuRevision
+    window.dock.forceQuit.inspect(item, function(targets) {
+      if (revision === window.appMenuRevision) window.forceQuitTargets = targets
+    })
   }
 
   function activateMenuWindow(selectedWindow) {
@@ -391,6 +397,8 @@ PanelWindow {
   }
 
   function closeMenu() {
+    window.appMenuRevision += 1
+    window.forceQuitTargets = []
     if (window.anchoredView) window.closeAnchoredView()
     var session = window.extensionMenuSession
     window.extensionMenuSession = null
@@ -1188,6 +1196,17 @@ PanelWindow {
           visible: menu.running
           text: Commons.I18n.t("dock.quit")
           onTriggered: window.dock.quit(menu.item)
+        }
+
+        MenuRow {
+          visible: !!menu.item && window.forceQuitTargets.length > 0
+          text: window.dock?.forceQuit.label ?? ""
+          closeOnTrigger: false
+          onTriggered: {
+            var request = { key: menu.item.key, name: window.dock.nameFor(menu.item), targets: window.forceQuitTargets }
+            window.closeMenu()
+            window.dock.forceQuit.ask(window.screen, request)
+          }
         }
 
         Repeater {

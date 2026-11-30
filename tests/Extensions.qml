@@ -9,6 +9,7 @@ ShellRoot {
   id: test
 
   readonly property string fixture: Quickshell.env("DOGEDOCK_TEST_ROOT")
+  readonly property int appPid: Number(Quickshell.env("DOGEDOCK_TEST_APP_PID"))
   readonly property string firstPath: fixture + "/First # extension"
   readonly property string secondPath: fixture + "/Second"
   readonly property var trash: dock.extensions.instanceFor("trash")
@@ -398,6 +399,44 @@ ShellRoot {
       expect(script.includes('hl.dsp.focus({ window = "address:0xb2" })'),
         "Clicking the app should focus its second window after b1, b2, a")
       dock.testToplevels = []
+      return true
+    }},
+    { name: "remember the process of a pinned running app", run: function() {
+      dock.testToplevels = [
+        { address: "c1", wayland: firstWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.appPid } },
+        { address: "c2", wayland: secondWindow, workspace: { id: 2 }, lastIpcObject: { pid: test.appPid } },
+      ]
+      dock.setPinned(firstWindow.appId, true)
+      return true
+    }},
+    { name: "offer force quit after the pinned app closes its windows", run: function() {
+      if (!dock.forceQuit.remembered[test.appPid]) return false
+      dock.testToplevels = []
+      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
+      expect(slot && !dock.itemFor(firstWindow.appId).windows.length, "The app should now have a pin and no windows")
+      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      return true
+    }},
+    { name: "cancel force quit and leave the tray process running", run: function() {
+      if (!extensionWindow.forceQuitTargets.length) return false
+      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      var action = findItem(menu, function(item) { return item.visible && item.text === dock.forceQuit.label && typeof item.triggered === "function" })
+      expect(action && extensionWindow.forceQuitTargets.length === 1, "Both windows should share one force quit target")
+      action.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      expect(!extensionWindow.menuOpen && dock.forceQuit.request.name === "Test Editor", "The action should ask before terminating the named app")
+      dock.forceQuit.dismiss()
+      expect(!dock.forceQuit.request, "Cancel should dismiss the request")
+      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
+      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      return true
+    }},
+    { name: "force quit the tray process after confirmation", run: function() {
+      if (!extensionWindow.forceQuitTargets.length) return false
+      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      var action = findItem(menu, function(item) { return item.visible && item.text === dock.forceQuit.label && typeof item.triggered === "function" })
+      action.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      dock.forceQuit.confirm()
+      dock.setPinned(firstWindow.appId, false)
       return true
     }},
     { name: "load valid extensions and skip invalid or disabled entries", run: function() {

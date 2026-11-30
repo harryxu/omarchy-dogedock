@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,7 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
-        "PanelBlur.js",
+        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"
@@ -74,11 +75,12 @@ def prepare_fixture(root):
     (plugin / "AppGrid.qml").write_text(app_grid, encoding="utf-8")
     for directory in ("settings", "extensions"):
         shutil.copytree(REPO / directory, plugin / directory)
-    trash_confirmation = plugin / "extensions/trash/TrashConfirmation.qml"
-    dialog = trash_confirmation.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
-    dialog = re.sub(r"(?m)^  (?:WlrLayershell\.\w+|exclusionMode):.*\n", "", dialog)
-    dialog = re.sub(r"(?ms)^  HyprlandFocusGrab \{.*?^  \}\n", "", dialog)
-    trash_confirmation.write_text(dialog, encoding="utf-8")
+    for name in ("DockForceQuit.qml", "extensions/trash/TrashConfirmation.qml"):
+        path = plugin / name
+        dialog = path.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
+        dialog = re.sub(r"(?m)^ +(?:WlrLayershell\.\w+|exclusionMode):.*\n", "", dialog)
+        dialog = re.sub(r"(?ms)^( +)HyprlandFocusGrab \{.*?^\1\}\n", "", dialog)
+        path.write_text(dialog, encoding="utf-8")
     copy_helper = plugin / "extensions/folders/FolderCopy.py"
     copy_helper.write_text(
         copy_helper.read_text(encoding="utf-8").replace(
@@ -270,14 +272,25 @@ def run(root):
     }
     for name in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS"):
         environment.pop(name, None)
-    result = subprocess.run(
-        ["quickshell", "--no-color", "-p", str(root / "shell.qml")],
-        env=environment, timeout=25, check=True, text=True, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-    )
-    print(result.stdout, end="")
-    if "PASS: DogeDock extension integration" not in result.stdout:
-        raise RuntimeError("Quickshell exited before the integration assertions finished")
+    with subprocess.Popen(["sleep", "35"]) as app:
+        try:
+            environment["DOGEDOCK_TEST_APP_PID"] = str(app.pid)
+            # An outdated identity must never kill a different process using that PID.
+            subprocess.run([sys.executable, str(REPO / "ForceQuit.py"), "kill",
+                            json.dumps({app.pid: "0"})], check=True, timeout=5)
+            assert app.poll() is None, "Force quit signaled a process with a stale identity"
+            result = subprocess.run(
+                ["quickshell", "--no-color", "-p", str(root / "shell.qml")],
+                env=environment, timeout=25, check=True, text=True, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+            print(result.stdout, end="")
+            if "PASS: DogeDock extension integration" not in result.stdout:
+                raise RuntimeError("Quickshell exited before the integration assertions finished")
+            assert app.wait(timeout=2) == -signal.SIGKILL, "The confirmed action must force quit the fixture app"
+        finally:
+            if app.poll() is None:
+                app.terminate()
     subprocess.run(["lua", str(TESTS / "dock_blur.lua"), str(root / "hyprland-dock-blur.lua")], timeout=5, check=True)
 
     shell = json.loads(config.read_text(encoding="utf-8"))

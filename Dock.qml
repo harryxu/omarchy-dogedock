@@ -18,6 +18,7 @@ Item {
   property var manifest: null
 
   readonly property var appLibrary: shell ? shell.appLibrary : null
+  property alias forceQuit: forceQuit
   property alias extensions: extensions
   property alias settingsPanel: settingsPanel
   readonly property string position: preferences.position
@@ -175,6 +176,7 @@ Item {
         workspaceId: workspace ? workspace.id : -1,
         minimized: !!workspace && DockModel.isMinimizedWorkspace(workspace.name),
         address: toplevels[i].address,
+        pid: Number(toplevels[i].lastIpcObject?.pid || 0),
         toplevel: toplevel
       })
     }
@@ -340,6 +342,13 @@ Item {
     if (!item) return
     var windows = item.windows.slice()
     for (var i = 0; i < windows.length; i++) windows[i].toplevel.close()
+  }
+
+  DockForceQuit {
+    id: forceQuit
+
+    items: root.items
+    pinnedKeys: root.pinnedKeys
   }
 
   function openApps() {
