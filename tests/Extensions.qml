@@ -534,7 +534,8 @@ ShellRoot {
       return true
     }},
     { name: "offer Open and disable Empty Trash when there are no items", run: function() {
-      if (!trash || trash.itemCount !== 0 || dock.savingExtension) return false
+      if (!trash || !trash.confirmationSettingsReady || trash.itemCount !== 0 || dock.savingExtension) return false
+      expect(trash.confirmEmpty, "Trash confirmation should be on by default")
       var key = dock.extensions.model.get(0).iconKey
       var icon = dock.extensions.iconFor(key)
       var slot = trashSlot()
@@ -565,8 +566,12 @@ ShellRoot {
         "The extension should replace its menu with a dialog on the same screen")
       expect(confirmation.implicitWidth < confirmation.screen.width && confirmation.implicitHeight < confirmation.screen.height,
         "The confirmation surface should be smaller than the screen")
+      var toggle = findControl(confirmation.contentItem, "label", "Don't ask again")
+      expect(toggle && !toggle.checked, "Don't ask again should start off")
+      toggle.clicked()
       findControl(confirmation.contentItem, "text", "Cancel").clicked()
-      expect(!confirmation.visible && trash.canEmpty, "Cancel should close the confirmation without starting an operation")
+      expect(!confirmation.visible && trash.canEmpty && trash.confirmEmpty && !trash.savingConfirmation,
+        "Cancel should close the dialog without emptying Trash or saving the preference")
       return true
     }},
     { name: "empty Trash only after accepting the extension dialog", run: function() {
@@ -574,14 +579,74 @@ ShellRoot {
       extensionWindow.openExtensionMenu(trashSlot())
       findControl(extensionWindow.anchoredView, "text", "Empty Trash…").clicked()
       expect(trash.confirmation.visible, "Empty Trash should request confirmation again")
+      expect(!findControl(trash.confirmation.contentItem, "label", "Don't ask again").checked,
+        "Reopening the dialog should reset Don't ask again")
       findControl(trash.confirmation.contentItem, "text", "Empty Trash").clicked()
-      expect(!trash.confirmation.visible, "Accepting should close the confirmation")
+      expect(!trash.confirmation.visible && trash.confirmEmpty && !trash.savingConfirmation,
+        "Confirming with the switch off should keep future confirmations enabled")
       return true
     }},
     { name: "refresh Trash state after emptying", run: function() {
       if (trash.itemCount !== 0) return false
       expect(dock.extensions.iconFor(dock.extensions.model.get(0).iconKey).iconName === "user-trash",
         "Emptying should restore the empty icon")
+      dock.extensions.invokeIcon(dock.extensions.model.get(0).iconKey, "dropFiles", [["file:///example/skip-confirmation"]])
+      return true
+    }},
+    { name: "save Don't ask again when accepting the Trash dialog", run: function() {
+      if (!trash.canEmpty) return false
+      extensionWindow.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.anchoredView, "text", "Empty Trash…").clicked()
+      var confirmation = trash.confirmation
+      findControl(confirmation.contentItem, "label", "Don't ask again").clicked()
+      findControl(confirmation.contentItem, "text", "Empty Trash").clicked()
+      expect(!confirmation.visible && trash.operation.running, "Confirming should start the empty operation")
+      return true
+    }},
+    { name: "reload the Trash extension after opting out of confirmation", run: function() {
+      if (trash.savingConfirmation || trash.itemCount !== 0) return false
+      expect(!trash.confirmEmpty, "Accepting with Don't ask again should turn off confirmation")
+      dock.setExtensionEnabled("trash", false)
+      return true
+    }},
+    { name: "enable the Trash extension again", run: function() {
+      if (dock.savingExtension || trash) return false
+      dock.setExtensionEnabled("trash", true)
+      return true
+    }},
+    { name: "restore the saved Trash preference", run: function() {
+      if (!trash || !trash.confirmationSettingsReady || trash.itemCount !== 0) return false
+      expect(!trash.confirmEmpty, "The saved preference should survive a reload")
+      dock.extensions.invokeIcon(dock.extensions.model.get(0).iconKey, "dropFiles", [["file:///example/direct-empty"]])
+      return true
+    }},
+    { name: "empty Trash directly after turning confirmation off", run: function() {
+      if (!trash.canEmpty) return false
+      extensionWindow.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.anchoredView, "text", "Empty Trash").clicked()
+      expect(!extensionWindow.anchoredView && !trash.confirmation.visible && trash.operation.running,
+        "Empty Trash should start immediately when confirmation is off")
+      return true
+    }},
+    { name: "refresh Trash state after emptying without confirmation", run: function() {
+      if (trash.itemCount !== 0) return false
+      dock.settingsPanel.open(extensionWindow.screen)
+      var page = dock.settingsPanel.contentItem
+      findAction(findControl(page, "label", "Trash"), "Settings for Trash").clicked()
+      return true
+    }},
+    { name: "restore confirmation from the Trash settings page", run: function() {
+      var toggle = findControl(dock.settingsPanel.contentItem, "label", "Confirm before emptying Trash")
+      if (!toggle?.enabled) return false
+      expect(!toggle.checked, "The settings switch should reflect Don't ask again")
+      toggle.clicked()
+      return true
+    }},
+    { name: "show confirmations again after re-enabling them", run: function() {
+      if (trash.savingConfirmation) return false
+      expect(trash.confirmEmpty, "The settings switch should turn confirmation back on")
+      findControl(dock.settingsPanel.contentItem, "text", "Extensions").clicked()
+      dock.settingsPanel.close()
       external.configured = [secondPath, { path: multiPath, settings: { names: ["Downloads", 1, "Projects"] } }]
       return true
     }},

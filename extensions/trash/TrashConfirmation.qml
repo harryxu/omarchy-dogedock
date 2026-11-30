@@ -13,7 +13,7 @@ PanelWindow {
   id: dialog
 
   property ShellScreen targetScreen: null
-  signal accepted()
+  signal accepted(bool dontAskAgain)
 
   function dismiss() { targetScreen = null }
 
@@ -26,7 +26,11 @@ PanelWindow {
   WlrLayershell.namespace: "dogedock-trash-confirmation"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-  onVisibleChanged: if (visible) cancelButton.forceActiveFocus()
+  onVisibleChanged: {
+    if (!visible) return
+    dontAskAgainToggle.checked = false
+    cancelButton.forceActiveFocus()
+  }
 
   HyprlandFocusGrab {
     active: dialog.visible
@@ -78,36 +82,113 @@ PanelWindow {
         font.pixelSize: Style.font.body
       }
 
-      RowLayout {
-        Layout.alignment: Qt.AlignRight
-        spacing: Style.spacing.sm
+      GridLayout {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        columns: width >= dontAskAgainToggle.implicitWidth + actions.implicitWidth + columnSpacing ? 2 : 1
+        columnSpacing: Style.spacing.md
+        rowSpacing: Style.spacing.xs
 
-        Button {
-          id: cancelButton
+        Item {
+          id: dontAskAgainToggle
 
-          text: Commons.I18n.t("common.cancel")
-          foreground: Commons.Color.popups.text
-          bordered: true
-          focusable: true
-          KeyNavigation.left: emptyButton
-          KeyNavigation.right: emptyButton
-          onClicked: dialog.dismiss()
+          readonly property string label: qsTr("Don't ask again")
+          property bool checked: false
+          signal clicked()
+
+          Layout.fillWidth: true
+          Layout.minimumWidth: 0
+          implicitWidth: toggleContent.implicitWidth
+          implicitHeight: Math.max(Style.spacing.controlHeight, toggleContent.implicitHeight)
+          activeFocusOnTab: true
+          Accessible.role: Accessible.CheckBox
+          Accessible.name: label
+          Accessible.checkable: true
+          Accessible.checked: checked
+          Accessible.onPressAction: clicked()
+          KeyNavigation.right: cancelButton
+          KeyNavigation.down: cancelButton
+          Keys.onReturnPressed: clicked()
+          Keys.onEnterPressed: clicked()
+          Keys.onSpacePressed: clicked()
+          onClicked: checked = !checked
+
+          RowLayout {
+            id: toggleContent
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.spacing.xs
+
+            ToggleSwitch {
+              checked: dontAskAgainToggle.checked
+              interactive: false
+              cursorRing: true
+              cursorPad: Style.spacing.xxs
+              hasCursor: dontAskAgainToggle.activeFocus || toggleMouse.containsMouse
+              trackHeight: Style.space(12)
+              foreground: Commons.Color.popups.text
+            }
+
+            Text {
+              Layout.fillWidth: true
+              Layout.minimumWidth: 0
+              text: dontAskAgainToggle.label
+              textFormat: Text.PlainText
+              wrapMode: Text.Wrap
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          MouseArea {
+            id: toggleMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: dontAskAgainToggle.clicked()
+          }
         }
 
-        Button {
-          id: emptyButton
+        RowLayout {
+          id: actions
 
-          text: qsTr("Empty Trash")
-          foreground: Commons.Color.urgent
-          accent: Commons.Color.urgent
-          bordered: true
-          focusable: true
-          KeyNavigation.left: cancelButton
-          KeyNavigation.right: cancelButton
-          onClicked: {
-            if (!dialog.visible) return
-            dialog.dismiss()
-            dialog.accepted()
+          Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+          spacing: Style.spacing.sm
+
+          Button {
+            id: cancelButton
+
+            text: Commons.I18n.t("common.cancel")
+            foreground: Commons.Color.popups.text
+            bordered: true
+            focusable: true
+            KeyNavigation.left: dontAskAgainToggle
+            KeyNavigation.right: emptyButton
+            KeyNavigation.up: dontAskAgainToggle
+            onClicked: dialog.dismiss()
+          }
+
+          Button {
+            id: emptyButton
+
+            text: qsTr("Empty Trash")
+            foreground: Commons.Color.urgent
+            accent: Commons.Color.urgent
+            bordered: true
+            focusable: true
+            KeyNavigation.left: cancelButton
+            KeyNavigation.right: cancelButton
+            KeyNavigation.up: dontAskAgainToggle
+            onClicked: {
+              if (!dialog.visible) return
+              var dontAskAgain = dontAskAgainToggle.checked
+              dialog.dismiss()
+              dialog.accepted(dontAskAgain)
+            }
           }
         }
       }

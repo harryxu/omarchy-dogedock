@@ -9,6 +9,7 @@ BorderSurface {
   id: menu
 
   required property bool canEmpty
+  required property bool confirmEmpty
   property var dismiss
   signal openRequested()
   signal emptyRequested(string screenName)
@@ -48,7 +49,7 @@ BorderSurface {
       leftAlign: true
       enabled: menu.canEmpty
       opacity: enabled ? 1 : disabledActionOpacity
-      text: qsTr("Empty Trash…")
+      text: menu.confirmEmpty ? qsTr("Empty Trash…") : qsTr("Empty Trash")
       foreground: Commons.Color.popups.text
       onClicked: {
         if (!enabled) return

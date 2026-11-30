@@ -9,6 +9,7 @@
 - Match Super Switcher's light and dark panel colors and update the Dock tint and outline live as transparency changes.
 - Keep explicit Dock blur working with every Omarchy menu bar style. Follow system uses ordinary translucency when compositor blur or system animations are off.
 - Keep Super Switcher blurred when the Dock automatically hides after the switcher opens.
+- Skip future Trash confirmations from the confirmation dialog and turn them back on from the Trash settings page.
 
 ## v0.3.0
 

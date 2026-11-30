@@ -335,6 +335,8 @@ def run(root):
             {"id": "super-switcher", "enabled": False},
         ],
     }, settings
+    trash = json.loads((private_config.parent / "trash.json").read_text(encoding="utf-8"))
+    assert trash == {"confirmEmpty": True}, trash
     assert (switcher_config / "super-switcher-background-mode").read_text() == "translucent\n"
     assert (switcher_config / "super-switcher-preview-mode").read_text() == "live\n"
     assert (switcher_config / "super-switcher-modifiers").read_text() == "super alt\n"
@@ -369,7 +371,11 @@ def run(root):
         ["gio", "open", (root / "First # folder % ready" / "Nested # folder" / "notes %20.txt").as_uri()],
         ["gio", "open", (root / "Pictures # 100%").as_uri()],
         ["gio", "open", "trash:///"],
+        ["gio", "trash", "--", "file:///example/direct-empty"],
         ["gio", "trash", "--", "file:///example/keep%20spaces", "file:///example/failed"],
+        ["gio", "trash", "--", "file:///example/skip-confirmation"],
+        ["gio", "trash", "--empty"],
+        ["gio", "trash", "--empty"],
         ["gio", "trash", "--empty"],
     ], calls
     notices = {args[-2]: args[-1] for args in calls if args[0] == "notify-send"}

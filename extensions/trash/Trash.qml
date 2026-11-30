@@ -7,14 +7,23 @@ import Quickshell.Io
 QtObject {
   id: root
 
+  required property var settings
+
   property int itemCount: -1
-  readonly property bool canEmpty: itemCount > 0 && !operation.running
+  property var savedConfirmEmpty
+  property var pendingConfirmEmpty
+  property bool confirmationSettingsReady: false
+  readonly property bool savingConfirmation: pendingConfirmEmpty !== undefined
+  // The manifest value is the fallback for installations with the old setting.
+  readonly property bool confirmEmpty: savedConfirmEmpty ?? settings.confirmEmpty
+  readonly property bool canEmpty: confirmationSettingsReady && itemCount > 0 && !operation.running
   readonly property var icons: [{
     id: "trash",
     iconName: itemCount > 0 ? "user-trash-full" : "user-trash",
     tooltip: itemCount < 0 ? qsTr("Trash (status unavailable)") : qsTr("Trash"),
     acceptsFiles: !operation.running
   }]
+  readonly property Component settingsPanel: TrashSettings { trash: root }
 
   onCanEmptyChanged: if (!canEmpty) confirmation.dismiss()
 
@@ -42,6 +51,18 @@ QtObject {
       qsTr("Could not move some items to the Trash."))
   }
 
+  function emptyTrash(dontAskAgain) {
+    if (!canEmpty) return
+    startOperation(["gio", "trash", "--empty"], qsTr("Could not empty the Trash."))
+    if (dontAskAgain) saveConfirmEmpty(false)
+  }
+
+  function saveConfirmEmpty(value) {
+    if (!confirmationSettingsReady || savingConfirmation || value === confirmEmpty) return
+    pendingConfirmEmpty = value
+    confirmationSettings.setText(JSON.stringify({ confirmEmpty: value }) + "\n")
+  }
+
   function startOperation(command, failureMessage) {
     operation.failureMessage = failureMessage
     operation.command = command
@@ -58,17 +79,51 @@ QtObject {
   property Component trashMenu: Component {
     TrashMenu {
       canEmpty: root.canEmpty
+      confirmEmpty: root.confirmEmpty
       onOpenRequested: root.openTrash.running = true
       onEmptyRequested: function(screenName) {
-        if (root.canEmpty)
+        if (!root.canEmpty) return
+        if (confirmEmpty)
           root.confirmation.targetScreen = Quickshell.screens.find(function(screen) { return screen.name === screenName }) || null
+        else
+          root.emptyTrash()
       }
     }
   }
 
   property TrashConfirmation confirmation: TrashConfirmation {
-    onAccepted: if (root.canEmpty)
-      root.startOperation(["gio", "trash", "--empty"], qsTr("Could not empty the Trash."))
+    onAccepted: function(dontAskAgain) { root.emptyTrash(dontAskAgain) }
+  }
+
+  property FileView confirmationSettings: FileView {
+    path: {
+      var configHome = Quickshell.env("XDG_CONFIG_HOME") || ""
+      return (configHome.startsWith("/") ? configHome : Quickshell.env("HOME") + "/.config")
+        + "/harryxu.dogedock/trash.json"
+    }
+    atomicWrites: true
+    watchChanges: true
+    printErrors: false
+
+    onFileChanged: reload()
+    onLoaded: {
+      var confirm = true
+      try { confirm = JSON.parse(text())?.confirmEmpty !== false } catch (error) {}
+      root.savedConfirmEmpty = confirm
+      root.confirmationSettingsReady = true
+    }
+    onLoadFailed: function(error) {
+      root.savedConfirmEmpty = error === FileViewError.FileNotFound ? undefined : true
+      root.confirmationSettingsReady = true
+    }
+    onSaved: {
+      root.savedConfirmEmpty = root.pendingConfirmEmpty
+      root.pendingConfirmEmpty = undefined
+    }
+    onSaveFailed: {
+      root.pendingConfirmEmpty = undefined
+      root.reportFailure(qsTr("Could not save the Trash settings."), "")
+    }
   }
 
   property Process openTrash: Process {

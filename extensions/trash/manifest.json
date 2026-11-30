@@ -1,4 +1,13 @@
 {
   "id": "trash",
-  "entryPoint": "Trash.qml"
+  "entryPoint": "Trash.qml",
+  "settingsPanel": true,
+  "settings": [
+    {
+      "key": "confirmEmpty",
+      "label": "Confirm before emptying Trash",
+      "type": "boolean",
+      "default": true
+    }
+  ]
 }
