@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adjust the Dock outline thickness from 0 to 5 pixels in General settings.
 - Match Super Switcher's light and dark panel colors and update the Dock tint and outline live as transparency changes.
 - Keep explicit Dock blur working with every Omarchy menu bar style. Follow system uses ordinary translucency when compositor blur or system animations are off.
 - Keep Super Switcher blurred when the Dock automatically hides after the switcher opens.

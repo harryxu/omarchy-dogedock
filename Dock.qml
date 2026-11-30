@@ -29,11 +29,14 @@ Item {
   readonly property string cornerStyle: preferences.cornerStyle
   readonly property string backgroundStyle: preferences.backgroundStyle
   readonly property int backgroundTransparency: preferences.backgroundTransparency
+  readonly property int borderWidth: preferences.borderWidth
+  readonly property int maxBorderWidth: DockModel.MAX_BORDER_WIDTH
   property bool systemBlurEnabled: false
   readonly property bool savingExtension: preferences.savingExtension || extensions.importing
   readonly property string extensionSaveError: extensions.importError || preferences.extensionSaveError
   property int previewSizeLevel: 0
   property int previewBackgroundTransparency: -1
+  property int previewBorderWidth: -1
 
   DockSettings {
     id: preferences
@@ -61,6 +64,10 @@ Item {
 
   function setBackgroundStyle(style) {
     preferences.setBackgroundStyle(style)
+  }
+
+  function setBorderWidth(width) {
+    preferences.setBorderWidth(width)
   }
 
   function setExtensionEnabled(reference, enabled) {

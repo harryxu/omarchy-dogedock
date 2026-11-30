@@ -1408,6 +1408,60 @@ ShellRoot {
       expect(!backdrop.item && extensionWindow.visible,
         "Auto-hide should unmap the blur layer while leaving the edge trigger available")
       return true
+    }},
+    { name: "preview integer Dock outline widths and cancel an unfinished drag", run: function() {
+      dock.settingsPanel.open(extensionWindow.screen)
+      var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      expect(slider && slider.integer && slider.minimum === 0 && slider.maximum === 5 && slider.step === 1,
+        "The outline slider should have six integer positions")
+      expect(slider.value === 2 && plate.border.width === 2,
+        "The outline slider should show the existing frosted outline width when no value is saved")
+      slider.dragging = true
+      slider.liveValue = 0
+      slider.moved(0)
+      expect(plate.border.width === 0 && dock.borderWidth === -1 && extensionWindow.backgroundBlurRegion,
+        "A zero-width preview should remove only the outline without committing the change")
+      dock.settingsPanel.close()
+      expect(!slider.dragging && dock.previewBorderWidth === -1 && dock.borderWidth === -1,
+        "Closing settings should discard the outline preview")
+      return true
+    }},
+    { name: "save a zero-width Dock outline", run: function() {
+      dock.settingsPanel.open(extensionWindow.screen)
+      var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      slider.released(0)
+      expect(slider.value === 0 && plate.border.width === 0 && dock.previewBorderWidth === -1,
+        "Releasing at zero should keep the outline hidden")
+      return true
+    }},
+    { name: "apply the selected outline width across background styles", run: function() {
+      if (privateFixtureSettings.savedSettings?.borderWidth !== 0) {
+        privateFixtureSettings.reload()
+        return false
+      }
+      var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
+      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      slider.adjust(1)
+      expect(slider.value === 1 && plate.border.width === 1, "Keyboard adjustment should use one-pixel steps")
+      slider.released(5)
+      expect(slider.value === 5 && plate.border.width === 5, "Releasing at five should apply the maximum width")
+      Commons.Style.reduceMotion = true
+      expect(!extensionWindow.backgroundBlurRegion && plate.border.width === 5,
+        "Disabling blur should preserve a custom outline width")
+      for (var invalid of [-1, 1.5, 6, "3"]) dock.setBorderWidth(invalid)
+      expect(dock.borderWidth === 5, "Invalid widths should not change the preference")
+      return true
+    }},
+    { name: "persist the last Dock outline width", run: function() {
+      if (privateFixtureSettings.savedSettings?.borderWidth !== 5) {
+        privateFixtureSettings.reload()
+        return false
+      }
+      expect(privateFixtureSettings.savedSettings.backgroundTransparency === 65,
+        "Saving outline thickness should preserve the transparency setting")
+      return true
     }}
   ]
 

@@ -78,6 +78,7 @@ PanelWindow {
   readonly property real backgroundOpacity: 1 - backgroundTransparency
   readonly property bool frostedBackground: !!backdropLoader.item
   readonly property real backgroundTintOpacity: frostedBackground ? backgroundOpacity * backgroundOpacity : backgroundOpacity
+  readonly property int defaultBorderWidth: frostedBackground ? 2 : 1
 
   // Each size level changes the scale by one tenth, with level 3 at full size.
   readonly property int sizeLevelOffset: 7
@@ -470,7 +471,7 @@ PanelWindow {
   Region {
     id: plateBlur
 
-    // Keep the integer blur boundary under the antialiased outline.
+    // Keep the integer blur boundary inside the antialiased plate edge.
     readonly property int edgeInset: 1
     x: Math.ceil(body.x) - backdropGeometry.leftEdge + edgeInset
     y: Math.ceil(body.y) - backdropGeometry.topEdge + edgeInset
@@ -648,7 +649,12 @@ PanelWindow {
         }
         return Util.alpha(Commons.Color.foreground, 0.20 * Math.min(1, window.backgroundOpacity / 0.9))
       }
-      border.width: window.frostedBackground ? 2 : 1
+      border.width: {
+        var preview = window.dock?.previewBorderWidth ?? -1
+        if (preview >= 0) return preview
+        var saved = window.dock?.borderWidth ?? -1
+        return saved >= 0 ? saved : window.defaultBorderWidth
+      }
       radius: window.dock?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
       antialiasing: radius > 0

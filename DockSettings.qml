@@ -22,6 +22,11 @@ Scope {
   readonly property int sizeLevel: requestedSizeLevel || savedSizeLevel
   readonly property string cornerStyle: privateConfig?.cornerStyle === "square" ? "square" : "rounded"
   readonly property string backgroundStyle: DockModel.normalizeBackgroundStyle(privateConfig?.backgroundStyle)
+  readonly property int borderWidth: {
+    if (requestedBorderWidth >= 0) return requestedBorderWidth
+    var saved = privateConfig?.borderWidth
+    return DockModel.isBorderWidth(saved) ? saved : -1
+  }
   readonly property int backgroundTransparency: {
     if (requestedTransparency >= 0) return requestedTransparency
     var saved = privateConfig?.backgroundTransparency
@@ -86,6 +91,19 @@ Scope {
     if (DockModel.normalizeBackgroundStyle(style) !== style) return
     writePrivateSettings(".backgroundStyle = $style", ["--arg", "style", style], function(exitCode) {
       if (exitCode === 0) privateSettingsFile.reload()
+    })
+  }
+
+  function setBorderWidth(width) {
+    if (!DockModel.isBorderWidth(width) || width === root.borderWidth) return
+    root.requestedBorderWidth = width
+    root.borderWidthWritesPending++
+    writePrivateSettings(".borderWidth = $width", ["--argjson", "width", String(width)], function(exitCode) {
+      root.borderWidthWritesPending--
+      if (root.borderWidthWritesPending !== 0) return
+      if (exitCode !== 0) root.requestedBorderWidth = -1
+      root.borderWidthReloadPending = true
+      privateSettingsFile.reload()
     })
   }
 
@@ -195,6 +213,9 @@ Scope {
   property int requestedTransparency: -1
   property int transparencyWritesPending: 0
   property bool transparencyReloadPending: false
+  property int requestedBorderWidth: -1
+  property int borderWidthWritesPending: 0
+  property bool borderWidthReloadPending: false
   property bool extensionReloadPending: false
 
   function finishPrivateSettingsLoad(success) {
@@ -206,6 +227,10 @@ Scope {
     if (root.transparencyReloadPending && root.transparencyWritesPending === 0) {
       root.transparencyReloadPending = false
       root.requestedTransparency = -1
+    }
+    if (root.borderWidthReloadPending && root.borderWidthWritesPending === 0) {
+      root.borderWidthReloadPending = false
+      root.requestedBorderWidth = -1
     }
   }
 

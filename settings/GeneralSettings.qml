@@ -176,6 +176,9 @@ ColumnLayout {
       transparencySlider.dragging = false
       transparencySlider.liveValue = transparencySlider.value
       page.dock.previewBackgroundTransparency = -1
+      borderWidthSlider.dragging = false
+      borderWidthSlider.liveValue = borderWidthSlider.value
+      page.dock.previewBorderWidth = -1
     }
   }
 
@@ -340,5 +343,54 @@ ColumnLayout {
     }
   }
 
-  Component.onDestruction: if (page.dock) page.dock.previewBackgroundTransparency = -1
+  ColumnLayout {
+    Layout.fillWidth: true
+    spacing: Style.spacing.labelGap
+
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Style.spacing.xs
+
+      Label {
+        id: borderWidthLabel
+
+        text: qsTr("Outline thickness")
+      }
+
+      Label {
+        Layout.fillWidth: false
+        text: borderWidthSlider.widthText
+      }
+    }
+
+    SettingsSlider {
+      id: borderWidthSlider
+
+      readonly property string widthText: qsTr("%1 px").arg(liveValue)
+
+      objectName: "dockBorderWidth"
+      value: page.dock.borderWidth >= 0 ? page.dock.borderWidth
+        : page.dock.dockOn(page.dock.settingsPanel.screen)?.defaultBorderWidth ?? 1
+      minimum: 0
+      maximum: page.dock.maxBorderWidth
+      step: 1
+      tickCount: maximum - minimum + 1
+      tickColor: Commons.Color.popups.background
+      Accessible.name: borderWidthLabel.text
+      Accessible.description: widthText
+      onMoved: function(width) {
+        page.dock.previewBorderWidth = width
+      }
+      onReleased: function(width) {
+        page.dock.setBorderWidth(width)
+        page.dock.previewBorderWidth = -1
+      }
+    }
+  }
+
+  Component.onDestruction: {
+    if (!page.dock) return
+    page.dock.previewBackgroundTransparency = -1
+    page.dock.previewBorderWidth = -1
+  }
 }

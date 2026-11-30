@@ -4,6 +4,7 @@
 var POSITIONS = ["top", "bottom", "left", "right"]
 var MAX_SIZE_LEVEL = 6
 var DEFAULT_BACKGROUND_TRANSPARENCY = 10
+var MAX_BORDER_WIDTH = 5
 
 function normalizePosition(value) {
   var position = String(value || "").trim().toLowerCase()
@@ -25,6 +26,10 @@ function normalizeSizeLevel(value) {
 
 function isBackgroundTransparency(value) {
   return Number.isInteger(value) && value >= 0 && value <= 100
+}
+
+function isBorderWidth(value) {
+  return Number.isInteger(value) && value >= 0 && value <= MAX_BORDER_WIDTH
 }
 
 function normalizeBackgroundStyle(value) {
