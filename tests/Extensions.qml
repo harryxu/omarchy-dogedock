@@ -48,8 +48,10 @@ ShellRoot {
     readonly property string appId: "dogedock-test-text"
     property string title
     property int activations: 0
+    property int closes: 0
 
     function activate() { activations += 1 }
+    function close() { closes += 1 }
   }
 
   AppWindow { id: firstWindow; title: "Notes <draft>" }
@@ -407,6 +409,23 @@ ShellRoot {
         { address: "c2", wayland: secondWindow, workspace: { id: 2 }, lastIpcObject: { pid: test.appPid } },
       ]
       dock.setPinned(firstWindow.appId, true)
+      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
+      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      return true
+    }},
+    { name: "give Quit the larger target and keep Force Quit in its own button", run: function() {
+      if (!extensionWindow.forceQuitTargets.length) return false
+      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      var forceButton = findControl(menu, "tooltipText", dock.forceQuit.label)
+      var quitRow = findItem(menu, function(item) { return item.visible && item.text === Commons.I18n.t("dock.quit") && typeof item.triggered === "function" })
+      expect(forceButton && forceButton.visible && quitRow && forceButton.parent === quitRow.parent, "The two actions should be visible on the same row")
+      expect(forceButton.iconText && !forceButton.text && forceButton.width === forceButton.height,
+        "Force Quit should use a square icon button with its label in the tooltip")
+      expect(quitRow.width > forceButton.width && Math.abs(quitRow.width + forceButton.width - quitRow.parent.width) < 1,
+        "Expected Quit to fill the remaining width. Quit: " + quitRow.width + ", Force Quit: " + forceButton.width + ", row: " + quitRow.parent.width)
+      quitRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      expect(firstWindow.closes === 1 && secondWindow.closes === 1 && !dock.forceQuit.request,
+        "Ordinary Quit should ask both windows to close without opening the force quit confirmation")
       return true
     }},
     { name: "offer force quit after the pinned app closes its windows", run: function() {
@@ -420,9 +439,10 @@ ShellRoot {
     { name: "cancel force quit and leave the tray process running", run: function() {
       if (!extensionWindow.forceQuitTargets.length) return false
       var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
-      var action = findItem(menu, function(item) { return item.visible && item.text === dock.forceQuit.label && typeof item.triggered === "function" })
-      expect(action && extensionWindow.forceQuitTargets.length === 1, "Both windows should share one force quit target")
-      action.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      var action = findControl(menu, "tooltipText", dock.forceQuit.label)
+      expect(action && action.visible && action.width < action.parent.width && extensionWindow.forceQuitTargets.length === 1,
+        "The tray-only menu should keep the compact button and offer the shared process as one target")
+      action.clicked()
       expect(!extensionWindow.menuOpen && dock.forceQuit.request.name === "Test Editor", "The action should ask before terminating the named app")
       dock.forceQuit.dismiss()
       expect(!dock.forceQuit.request, "Cancel should dismiss the request")
@@ -433,8 +453,8 @@ ShellRoot {
     { name: "force quit the tray process after confirmation", run: function() {
       if (!extensionWindow.forceQuitTargets.length) return false
       var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
-      var action = findItem(menu, function(item) { return item.visible && item.text === dock.forceQuit.label && typeof item.triggered === "function" })
-      action.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      var action = findControl(menu, "tooltipText", dock.forceQuit.label)
+      action.clicked()
       dock.forceQuit.confirm()
       dock.setPinned(firstWindow.appId, false)
       return true

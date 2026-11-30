@@ -1029,12 +1029,13 @@ PanelWindow {
     readonly property var item: window.menuItem
     readonly property bool hasEntry: !!item && !!window.dock && !!window.dock.entryFor(item)
     readonly property bool running: !!item && item.windows.length > 0
+    readonly property bool canForceQuit: !!item && window.forceQuitTargets.length > 0
     readonly property var topAction: window.extensionMenuSession && window.extensionActions.length ? window.extensionActions[0] : null
     readonly property bool wideMenu: running || !!window.extensionMenuSession
     // Let window and browse labels use more width than short action lists.
     readonly property int browseMenuWidth: 320
     readonly property int extensionMenuWidth: 218
-    readonly property int appMenuWidth: 140
+    readonly property int appMenuWidth: running ? 260 : 140
     readonly property real heightLimit: Math.max(0, window.vertical ? window.height - window.gap * 2
       : Math.min(window.horizontalPopupRoom, wideMenu ? window.browsePopupRoom : window.popupRoom) - window.gap)
     readonly property real browseRowsHeight: topActionRow.height + browseViewport.count * Style.spacing.popupRowHeight
@@ -1046,7 +1047,7 @@ PanelWindow {
       ? browseRowsHeight + hintBand * 2 : menuColumn.implicitHeight
 
     visible: window.contentShown && window.actionMenuOpen
-    width: Math.min(Style.space(wideMenu ? browseMenuWidth : window.menuExtensionId ? extensionMenuWidth : appMenuWidth) + padding * 2,
+    width: Math.min(Style.space(window.extensionMenuSession ? browseMenuWidth : window.menuExtensionId ? extensionMenuWidth : appMenuWidth) + padding * 2,
       (window.vertical ? window.popupRoom : window.width - window.gap) - window.gap)
     height: Math.min(rowsHeight + contentTopInset + contentBottomInset, heightLimit)
     x: window.popupX(window.menuSlot, menu)
@@ -1192,20 +1193,37 @@ PanelWindow {
           onTriggered: window.dock.setPinned(menu.item.key, !menu.item.pinned)
         }
 
-        MenuRow {
-          visible: menu.running
-          text: Commons.I18n.t("dock.quit")
-          onTriggered: window.dock.quit(menu.item)
-        }
+        Item {
+          visible: menu.running || menu.canForceQuit
+          width: parent.width
+          height: visible ? Style.spacing.popupRowHeight : 0
 
-        MenuRow {
-          visible: !!menu.item && window.forceQuitTargets.length > 0
-          text: window.dock?.forceQuit.label ?? ""
-          closeOnTrigger: false
-          onTriggered: {
-            var request = { key: menu.item.key, name: window.dock.nameFor(menu.item), targets: window.forceQuitTargets }
-            window.closeMenu()
-            window.dock.forceQuit.ask(window.screen, request)
+          MenuRow {
+            anchors.left: parent.left
+            width: parent.width - (forceQuitButton.visible ? forceQuitButton.width : 0)
+            visible: menu.running
+            text: Commons.I18n.t("dock.quit")
+            onTriggered: window.dock.quit(menu.item)
+          }
+
+          Button {
+            id: forceQuitButton
+
+            anchors.right: parent.right
+            width: Math.min(height, parent.width)
+            height: parent.height
+            visible: menu.canForceQuit
+            iconText: "󰍃"
+            tooltipText: window.dock?.forceQuit.label ?? ""
+            Accessible.role: Accessible.Button
+            Accessible.name: tooltipText
+            foreground: Commons.Color.popups.text
+            borderSpec: Border.none()
+            onClicked: {
+              var request = { key: menu.item.key, name: window.dock.nameFor(menu.item), targets: window.forceQuitTargets }
+              window.closeMenu()
+              window.dock.forceQuit.ask(window.screen, request)
+            }
           }
         }
 
