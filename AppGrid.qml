@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -17,6 +18,7 @@ Item {
   readonly property var dock: service
 
   property bool opened: false
+  property ShellScreen targetScreen: null
   // While an app is dragged out toward the dock, the grid steps aside so the
   // dock shows through, and the app's icon follows the pointer. The grid keeps
   // the pointer for as long as the button is held, and tells the dock where it
@@ -35,8 +37,7 @@ Item {
 
   // Leave enough width for app names to fit in the cell's two label lines.
   readonly property real cellWidthToIconRatio: 2.2
-  // The scrim and card fade together while an app is dragged out of the grid.
-  readonly property int dragFadeInDurationMs: 150
+  // Fade the card out while an app is dragged toward the dock.
   readonly property int dragFadeOutDurationMs: 100
   // Let the pointer move a little before treating the click as a drag.
   readonly property int dragStartDistance: Style.space(4)
@@ -64,12 +65,21 @@ Item {
 
   // The card fits whole columns, and the grid sits centered in it so any
   // leftover width splits evenly on both sides.
-  readonly property int cardWidth: Math.min(panel.width - screenMargin * 2, maxColumns * cellWidth + inset * 2)
+  readonly property int cardWidth: Math.min(
+    Math.max(1, (targetScreen?.width ?? Screen.width) - screenMargin * 2), maxColumns * cellWidth + inset * 2)
   readonly property int columns: Math.max(1, Math.floor((cardWidth - inset * 2) / cellWidth))
   readonly property int gridWidth: columns * cellWidth
-  readonly property int cardHeight: Math.min(panel.height - screenMargin * 2, inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
+  readonly property int cardHeight: Math.min(
+    Math.max(1, (targetScreen?.height ?? Screen.height) - screenMargin * 2),
+    inset * 2 + headerHeight + headerSpacing + visibleRows * cellHeight)
+
+  function focusedScreen() {
+    var screenName = Hyprland.focusedMonitor?.name
+    return Quickshell.screens.find(function(screen) { return screen.name === screenName }) || Quickshell.screens[0] || null
+  }
 
   function open() {
+    if (!root.opened) root.targetScreen = root.focusedScreen()
     root.selectedIndex = 0
     if (root.appLibrary) root.appLibrary.refreshIcons()
     // The cells from last time are reused when nothing changed, so the grid
@@ -87,26 +97,33 @@ Item {
   function close() {
     if (root.dragging && root.dock) root.dock.endExternalDrag()
     root.opened = false
+    root.targetScreen = null
     root.uninstallEntry = null
     root.dragging = false
     root.dragEntry = null
     root.menuEntry = null
   }
 
+  // The dock expects screen-local coordinates, including outside this panel.
+  function screenPoint(item, x, y) {
+    var point = item.mapToItem(panel.contentItem, x, y)
+    return Qt.point(panel.screenOrigin.x + point.x, panel.screenOrigin.y + point.y)
+  }
+
   function dragTo(entry, point) {
+    root.dragPoint = point
     if (!root.dragging) {
       root.menuEntry = null
       root.dragEntry = entry
       root.dragging = true
       if (root.dock) root.dock.refreshDockLayers()
     }
-    root.dragPoint = point
-    if (root.dock) root.dock.moveExternalDrag(panel.screen, point.x, point.y)
+    if (root.dock) root.dock.moveExternalDrag(root.targetScreen, root.dragPoint.x, root.dragPoint.y)
   }
 
-  function dropDrag() {
+  function dropDrag(point) {
     var entry = root.dragEntry
-    if (entry && root.dock) root.dock.dropExternalDrag(panel.screen, root.dragPoint.x, root.dragPoint.y, String(entry.id || ""))
+    if (entry && root.dock) root.dock.dropExternalDrag(root.targetScreen, point.x, point.y, String(entry.id || ""))
     root.close()
   }
 
@@ -180,38 +197,74 @@ Item {
     }
   }
 
-  OverlayWindow {
-    id: panel
-    shown: root.opened
-    WlrLayershell.namespace: "omarchy-dock-apps"
-    Rectangle {
-      anchors.fill: parent
-      color: Commons.Color.menu.scrim
-      opacity: root.dragging ? 0 : 1
-
-      Behavior on opacity {
-        id: scrimFade
-        NumberAnimation {
-          duration: Style.duration(scrimFade.targetValue > 0 ? root.dragFadeInDurationMs : root.dragFadeOutDurationMs)
-          easing.type: Easing.OutCubic
-        }
+  Connections {
+    target: Quickshell
+    function onScreensChanged() {
+      if (!root.opened || Quickshell.screens.indexOf(root.targetScreen) >= 0) return
+      if (root.dragging) {
+        root.close()
+        return
       }
+      root.targetScreen = null
+      // Remap after Qt has finished tearing down the removed output.
+      Qt.callLater(function() {
+        if (root.opened && !root.targetScreen) root.targetScreen = root.focusedScreen()
+      })
+    }
+  }
+
+  PanelWindow {
+    id: panel
+    readonly property var monitor: Hyprland.monitors.values.find(function(monitor) {
+      return monitor.name === root.targetScreen?.name
+    })
+    // Keep the first frames transparent until Qt has the monitor's scale.
+    readonly property bool scaled: !monitor || Math.round(devicePixelRatio * 120) === Math.round(monitor.scale * 120)
+    readonly property point screenOrigin: root.targetScreen ? Qt.point(
+      Math.floor((root.targetScreen.width - implicitWidth) / 2),
+      Math.floor((root.targetScreen.height - implicitHeight) / 2)) : Qt.point(0, 0)
+
+    visible: root.opened && !!root.targetScreen
+    screen: root.targetScreen
+    implicitWidth: root.cardWidth
+    implicitHeight: root.cardHeight
+    anchors { left: true; top: true }
+    margins.left: screenOrigin.x
+    margins.top: screenOrigin.y
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-dock-apps"
+    WlrLayershell.layer: WlrLayer.Overlay
+    // On-demand focus lets Hyprland hit-test outside clicks for the grab.
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+    onVisibleChanged: if (visible) Hyprland.refreshMonitors()
+    onDevicePixelRatioChanged: if (visible) Hyprland.refreshMonitors()
+
+    HyprlandFocusGrab {
+      active: panel.visible
+      windows: [panel]
+      onCleared: root.close()
     }
 
-    MouseArea {
-      anchors.fill: parent
-      acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: {
-        if (root.menuEntry) root.menuEntry = null
-        else root.close()
-      }
+    Binding {
+      target: panel.contentItem
+      property: "opacity"
+      value: panel.scaled ? 1 : 0
+    }
+    Binding {
+      target: panel.contentItem
+      property: "LayoutMirroring.enabled"
+      value: Commons.I18n.rightToLeft
+    }
+    Binding {
+      target: panel.contentItem
+      property: "LayoutMirroring.childrenInherit"
+      value: true
     }
 
     BorderSurface {
       id: card
-      width: root.cardWidth
-      height: root.cardHeight
-      anchors.centerIn: parent
+      anchors.fill: parent
       radius: Style.cornerRadius
       color: Commons.Color.menu.background
       borderSpec: Border.surfaceSpec("menu", "border", Commons.Color.menu.border, root.borderWidth)
@@ -219,9 +272,9 @@ Item {
       opacity: root.dragging ? 0 : 1
 
       Behavior on opacity {
-        id: cardFade
+        enabled: root.dragging
         NumberAnimation {
-          duration: Style.duration(cardFade.targetValue > 0 ? root.dragFadeInDurationMs : root.dragFadeOutDurationMs)
+          duration: Style.duration(root.dragFadeOutDurationMs)
           easing.type: Easing.OutCubic
         }
       }
@@ -412,10 +465,12 @@ Item {
                 onPositionChanged: function(event) {
                   if (!(pressedButtons & Qt.LeftButton)) return
                   if (!cell.moved && Math.hypot(event.x - cell.pressPoint.x, event.y - cell.pressPoint.y) > root.dragStartDistance) cell.moved = true
-                  if (cell.moved) root.dragTo(cell.modelData, cell.mapToItem(panel.contentItem, event.x, event.y))
+                  if (cell.moved) root.dragTo(cell.modelData, root.screenPoint(cell, event.x, event.y))
                 }
                 onReleased: function(event) {
-                  if (root.dragging && event.button === Qt.LeftButton) root.dropDrag()
+                  if (root.dragging && event.button === Qt.LeftButton) {
+                    root.dropDrag(root.screenPoint(cell, event.x, event.y))
+                  }
                 }
                 onCanceled: if (root.dragging) root.close()
                 onClicked: function(event) {
@@ -444,20 +499,6 @@ Item {
         }
       }
     }
-    // The dragged app's icon, under the pointer.
-    Image {
-      visible: root.dragging && !!root.dragEntry
-      x: root.dragPoint.x - width / 2
-      y: root.dragPoint.y - height / 2
-      width: root.iconSize
-      height: root.iconSize
-      sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
-      source: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
-      fillMode: Image.PreserveAspectFit
-      smooth: true
-      mipmap: true
-    }
-
     // Right-click on an app: open it, or keep it in the dock or take it out.
     BorderSurface {
       id: menu
@@ -466,13 +507,11 @@ Item {
       readonly property bool pinned: !!entry && !!root.dock && root.dock.isPinned(String(entry.id || ""))
 
       visible: !!entry && !root.dragging
-      width: Math.max(Style.space(160), menuColumn.implicitWidth) + padding * 2
-      height: menuColumn.implicitHeight + padding * 2
+      width: Math.min(panel.width, Math.max(Style.space(160), menuColumn.implicitWidth) + contentLeftInset + contentRightInset)
+      height: menuColumn.implicitHeight + contentTopInset + contentBottomInset
       // Opens along the reading direction from the pointer.
-      x: LayoutMirroring.enabled
-        ? Math.max(Style.gapsOut, root.menuPoint.x - width)
-        : Math.min(root.menuPoint.x, panel.width - width - Style.gapsOut)
-      y: Math.min(root.menuPoint.y, panel.height - height - Style.gapsOut)
+      x: Math.max(0, Math.min(LayoutMirroring.enabled ? root.menuPoint.x - width : root.menuPoint.x, panel.width - width))
+      y: Math.max(0, Math.min(root.menuPoint.y, panel.height - height))
       radius: Style.cornerRadius
       color: Commons.Color.popups.background
       borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
@@ -508,6 +547,33 @@ Item {
           onTriggered: root.requestUninstall(menu.entry)
         }
       }
+    }
+  }
+
+  // Keep the drag icon under the pointer even outside the grid. The grid's
+  // pressed MouseArea keeps the drag, while this icon-sized window ignores input.
+  PanelWindow {
+    visible: root.opened && root.dragging && !!root.targetScreen
+    screen: root.targetScreen
+    implicitWidth: root.iconSize
+    implicitHeight: root.iconSize
+    anchors { left: true; top: true }
+    margins.left: Math.round(root.dragPoint.x - implicitWidth / 2)
+    margins.top: Math.round(root.dragPoint.y - implicitHeight / 2)
+    color: "transparent"
+    mask: Region {}
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "omarchy-dock-apps-drag"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    Image {
+      anchors.fill: parent
+      sourceSize: Qt.size(root.iconSize * 2, root.iconSize * 2)
+      source: root.dragEntry && root.appLibrary ? root.appLibrary.iconSource(root.dragEntry.icon) : ""
+      fillMode: Image.PreserveAspectFit
+      smooth: true
+      mipmap: true
     }
   }
 

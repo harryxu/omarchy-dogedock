@@ -45,7 +45,6 @@ def prepare_fixture(root):
     dock_file.write_text(dock.replace("Hyprland.toplevels.values", "root.testToplevels"), encoding="utf-8")
     surfaces = plugin / "test_surfaces"
     surfaces.mkdir()
-    shutil.copy2(TESTS / "OverlayWindow.qml", surfaces / "OverlayWindow.qml")
     shutil.copy2(TESTS / "DockSurface.qml", surfaces / "DockSurface.qml")
     dock_window = (REPO / "DockWindow.qml").read_text(encoding="utf-8")
     dock_window = 'import "test_surfaces" as TestSurfaces\n' + dock_window.replace("PanelWindow {", "TestSurfaces.DockSurface {")
@@ -66,11 +65,12 @@ def prepare_fixture(root):
     assert shown_count == 1, "Update the Dock visibility fixture"
     (plugin / "DockWindow.qml").write_text(dock_window, encoding="utf-8")
     app_grid = (REPO / "AppGrid.qml").read_text(encoding="utf-8")
-    native_surface = '  OverlayWindow {\n    id: panel\n    shown: root.opened\n    WlrLayershell.namespace: "omarchy-dock-apps"'
-    assert app_grid.count(native_surface) == 1, "Update the AppGrid surface fixture"
-    app_grid = 'import "test_surfaces" as TestSurfaces\n' + app_grid.replace(
-        native_surface, "  TestSurfaces.OverlayWindow {\n    id: panel\n    shown: root.opened"
+    app_grid = app_grid.replace("PanelWindow {", "FloatingWindow {")
+    app_grid = re.sub(
+        r"(?m)^    (?:anchors \{ left: true; top: true \}|(?:margins\.\w+|WlrLayershell\.\w+|exclusionMode):.*)\n",
+        "", app_grid,
     )
+    app_grid = re.sub(r"(?ms)^    HyprlandFocusGrab \{.*?^    \}\n", "", app_grid)
     (plugin / "AppGrid.qml").write_text(app_grid, encoding="utf-8")
     for directory in ("settings", "extensions"):
         shutil.copytree(REPO / directory, plugin / directory)
