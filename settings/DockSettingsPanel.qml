@@ -185,10 +185,13 @@ FloatingWindow {
         RowLayout {
           id: header
 
-          Layout.alignment: Qt.AlignHCenter
+          readonly property bool showExtensionActions: panel.currentGroup.key === "extensions"
+
+          Layout.alignment: Qt.AlignLeft
           Layout.fillWidth: true
-          Layout.maximumWidth: pageContent.width
-          spacing: Style.spacing.xs
+          Layout.leftMargin: pageContent.x
+          Layout.maximumWidth: pageContent.width + (showExtensionActions ? pageScrollbar.implicitWidth : 0)
+          spacing: showExtensionActions ? Style.spacing.xxs : Style.spacing.xs
 
           Text {
             Layout.fillWidth: true
@@ -206,7 +209,7 @@ FloatingWindow {
           PanelActionButton {
             id: addExtensionButton
 
-            visible: panel.currentGroup.key === "extensions"
+            visible: header.showExtensionActions
             enabled: !panel.dock.savingExtension
             iconText: "+"
             fontSize: Style.font.heading + Style.space(3)
@@ -226,7 +229,7 @@ FloatingWindow {
               visible: addExtensionHover.hovered
               text: qsTr("Choose a directory containing manifest.json. Only add extensions you trust; they run with your user permissions.")
               x: -addExtensionButton.x
-              width: Math.min(implicitWidth, header.width)
+              width: Math.min(implicitWidth, pageContent.width)
             }
 
             FolderDialog {
@@ -247,12 +250,26 @@ FloatingWindow {
             }
           }
 
+          PanelActionButton {
+            visible: header.showExtensionActions
+            iconText: "󰧮"
+            fontSize: Style.font.iconLarge
+            tooltipText: qsTr("Extension Development Documentation")
+            foreground: Commons.Color.popups.text
+            focusable: true
+            Accessible.role: Accessible.Button
+            Accessible.name: tooltipText
+            Accessible.onPressAction: clicked()
+            onClicked: Qt.openUrlExternally("https://github.com/harryxu/omarchy-dogedock/blob/master/docs/extension-development.md")
+          }
+
           Item { Layout.fillWidth: true }
 
           Button {
             focusable: true
             foreground: Commons.Color.popups.text
             text: "Close"
+            horizontalPadding: header.showExtensionActions ? Style.spacing.xxs : Style.spacing.controlPaddingX
             onClicked: panel.close()
           }
         }

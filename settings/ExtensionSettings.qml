@@ -11,37 +11,6 @@ ColumnLayout {
   signal openSettingsPanel(string reference)
   spacing: Style.spacing.md
 
-  Text {
-    id: guideLink
-
-    Layout.alignment: Qt.AlignRight
-    Layout.fillWidth: true
-    Layout.minimumWidth: 0
-    Layout.maximumWidth: implicitWidth
-    horizontalAlignment: Text.AlignRight
-    text: qsTr("Write your own extension")
-    textFormat: Text.PlainText
-    color: Commons.Color.accent
-    font.family: Style.font.family
-    font.pixelSize: Style.font.caption
-    font.underline: true
-    font.bold: activeFocus
-    wrapMode: Text.Wrap
-    activeFocusOnTab: true
-    Accessible.role: Accessible.Link
-    Accessible.name: text
-    Accessible.onPressAction: openGuide()
-    Keys.onReturnPressed: openGuide()
-    Keys.onEnterPressed: openGuide()
-
-    function openGuide() {
-      Qt.openUrlExternally("https://github.com/harryxu/omarchy-dogedock/blob/master/docs/extension-development.md")
-    }
-
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: guideLink.openGuide() }
-  }
-
   Repeater {
     model: page.dock.extensions.settingsSources
 
