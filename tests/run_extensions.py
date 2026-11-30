@@ -75,6 +75,19 @@ def prepare_fixture(root):
     (plugin / "AppGrid.qml").write_text(app_grid, encoding="utf-8")
     for directory in ("settings", "extensions"):
         shutil.copytree(REPO / directory, plugin / directory)
+    modifier_extension = plugin / "extensions/modifier-keys/ModifierKeys.py"
+    modifier_extension.write_text(modifier_extension.read_text(encoding="utf-8").replace(
+        'Path("/sys/class/input")', 'Path(os.environ["DOGEDOCK_TEST_ROOT"]) / "keyboards"',
+    ), encoding="utf-8")
+    keyboards = []
+    for index, label in enumerate(("First Keyboard", "Second Keyboard")):
+        device = root / "keyboards" / f"event{index}" / "device"
+        (device / "capabilities").mkdir(parents=True)
+        (device / "name").write_text(label + "\n", encoding="utf-8")
+        (device / "capabilities/key").write_text("74000000\n", encoding="utf-8")
+        keyboards.append({"name": label.lower().replace(" ", "-"), "rules": "", "model": "",
+                          "layout": "us", "variant": "", "options": ""})
+    write_json(root / "hyprland-keyboards.json", {"keyboards": keyboards})
     for name in ("DockForceQuit.qml", "extensions/trash/TrashConfirmation.qml"):
         path = plugin / name
         dialog = path.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
@@ -257,6 +270,8 @@ def run(root):
     private_config = config_home / "harryxu.dogedock/settings.json"
     switcher_config = config_home / "omarchy"
     switcher_config.mkdir(parents=True)
+    (config_home / "hypr").mkdir()
+    (config_home / "hypr/hyprland.lua").write_text("-- Test Hyprland settings\n", encoding="utf-8")
     (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
     write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
     environment = os.environ | {
@@ -322,6 +337,7 @@ def run(root):
     assert (switcher_config / "super-switcher-preview-mode").read_text() == "live\n"
     assert (switcher_config / "super-switcher-modifiers").read_text() == "super alt\n"
     assert not (switcher_config / "super-switcher-border-width").exists()
+    assert (config_home / "hypr/modifier-keys.lua").read_text() == "-- harryxu.modifier-keys {}\n"
     assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]

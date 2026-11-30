@@ -1,0 +1,6 @@
+{
+  "id": "harryxu.modifier-keys",
+  "name": "Modifier Keys",
+  "entryPoint": "ModifierKeys.qml",
+  "settingsPanel": true
+}

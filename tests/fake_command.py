@@ -20,6 +20,14 @@ if command == "omarchy-shell":
 if command == "hyprctl":
     if args == ["-j", "clients"]:
         print((root / "hyprland-clients.json").read_text())
+    elif args == ["-j", "devices"]:
+        print((root / "hyprland-keyboards.json").read_text())
+    elif args == ["-j", "getoption", "input:kb_file"]:
+        print('{"str":"[[EMPTY]]"}')
+    elif args == ["reload"]:
+        print("ok")
+    elif args == ["configerrors"]:
+        pass
     elif args == ["-j", "layers"]:
         print("{}")
     elif len(args) == 2 and args[0] == "eval":

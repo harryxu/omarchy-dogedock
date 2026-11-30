@@ -1364,7 +1364,67 @@ ShellRoot {
       expect(dock.settingsPanel.selectedKey === "extensions", "Removing the active extension should return to Extensions")
       return true
     }},
+    { name: "import Modifier Keys as a settings-only Dock extension", run: function() {
+      dock.addExternalExtension(fixture + "/DogeDock/extensions/modifier-keys")
+      return true
+    }},
+    { name: "open Modifier Keys from the Extensions list", run: function() {
+      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      if (!extension || dock.savingExtension) return false
+      expect(extension.icons.length === 0 && !visibleIds(dock.extensions).includes("harryxu.modifier-keys"),
+        "Modifier Keys should publish no Dock icons")
+      var content = dock.settingsPanel.contentItem
+      findAction(findControl(content, "label", "Modifier Keys"), "Settings for Modifier Keys").clicked()
+      return true
+    }},
+    { name: "keep keyboard drafts separate and apply the edited mapping", run: function() {
+      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      if (extension.operation || extension.keyboards.length !== 2) return false
+      var content = dock.settingsPanel.contentItem
+      var picker = findItem(content, item => item.label === "Keyboard" && typeof item.changed === "function")
+      var caps = findItem(content, item => item.label === "Caps Lock" && typeof item.changed === "function")
+      var refresh = findAction(content, "Refresh keyboards")
+      expect(refresh && picker.height > 0 && refresh.height === picker.height,
+        "The refresh button should match the keyboard selector height")
+      expect(picker.value === "first-keyboard" && caps.value === "caps", "The first keyboard should start at its default")
+      expect(caps.options.map(option => option.value).join(",") === "caps,control,alt,super",
+        "Each modifier should have the four mapping choices")
+      caps.changed("control")
+      picker.changed("second-keyboard")
+      expect(caps.value === "caps", "The second keyboard should keep its own settings")
+      picker.changed("first-keyboard")
+      expect(caps.value === "control", "Returning to the first keyboard should retain its draft")
+      findControl(content, "text", "Apply").clicked()
+      return true
+    }},
+    { name: "reopen Modifier Keys and restore the saved mapping", run: function() {
+      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      if (extension.operation || extension.keyboards[0].overrides.caps !== "control") return false
+      var content = dock.settingsPanel.contentItem
+      var pageKey = dock.settingsPanel.selectedKey
+      dock.settingsPanel.selectedKey = "extensions"
+      dock.settingsPanel.selectedKey = pageKey
+      return true
+    }},
+    { name: "apply restored defaults and remove the extension", run: function() {
+      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      if (extension.operation) return false
+      var content = dock.settingsPanel.contentItem
+      var caps = findItem(content, item => item.label === "Caps Lock" && typeof item.changed === "function")
+      expect(caps.value === "control", "Opening settings should reload the applied mapping")
+      findControl(content, "text", "Restore Defaults").clicked()
+      expect(caps.value === "caps", "Restore Defaults should stage the original mapping")
+      findControl(content, "text", "Apply").clicked()
+      return true
+    }},
+    { name: "unload Modifier Keys with its applied defaults intact", run: function() {
+      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      if (extension.operation || extension.keyboards[0].overrides.caps !== undefined) return false
+      dock.removeExternalExtension(fixture + "/DogeDock/extensions/modifier-keys")
+      return true
+    }},
     { name: "select square Dock corners from General settings", run: function() {
+      if (dock.extensions.instanceFor("harryxu.modifier-keys") || dock.savingExtension) return false
       dock.settingsPanel.selectedKey = "general"
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
