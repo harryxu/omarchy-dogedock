@@ -46,13 +46,17 @@ Uninstalling removes the plugin files but keeps your private settings in `$XDG_C
 Right-click the app launcher and choose **Settings** to change the Dock's position, icon size, corner style, background style and transparency, auto-hide behavior, and extensions.
 
 - The Dock works in every regular workspace layout and hides when an application is fullscreen. With auto-hide off, tiled and maximized windows leave space along its screen edge.
-- The background follows the current Omarchy theme and sits slightly in from the edge. Its corners are rounded by default. **Follow system** uses blur when both Hyprland blur and system animations are on, and ordinary translucency otherwise. **Blur** works with every menu bar style and temporarily enables Hyprland blur when needed. An overlapping Super Switcher in **Blur** mode can keep the blur active after the Dock hides. Other transparent surfaces may also blur during that time. The transparency slider fades both the tint and the blur. Running apps have a dot below their icon. The launcher uses a compact grid icon.
+- The Dock has a white background in light themes and a black background in dark themes. It sits slightly in from the edge and uses rounded corners by default. **Follow system** uses blur when both Hyprland blur and system animations are on, and ordinary translucency otherwise. **Blur** works with every menu bar style and temporarily enables Hyprland blur when needed. An overlapping Super Switcher in **Blur** mode can keep the blur active after the Dock hides. Other transparent surfaces may also blur during that time. The transparency slider updates the tint and outline live, and gradually fades the blur near full transparency. Running apps have a dot below their icon. The launcher uses a compact grid icon.
 - App icons are sized and centered by their visible artwork, ignoring transparent padding and faint shadows. They keep their proportions and stay at full opacity, including while launching or when a pinned app is closed.
 - Hovering keeps the arrow cursor and icon size unchanged. An app's name appears immediately in a themed tooltip; on a bottom dock, it appears above the icon.
 - Clicking a running app brings its window to the front, including from another workspace, without moving the pointer.
 - Drag local files or folders from a file manager onto an app. A target highlights when its desktop entry accepts file or URI arguments or declares D-Bus activation. The app decides which items it can open. Drag to the screen edge to reveal an auto-hidden Dock.
 
 The app grid runs as an Omarchy menu and uses Omarchy Shell to discover, search, and launch installed apps.
+
+### Known issue with frosted corners
+
+The antialiased outline covers the inset edge of Hyprland's blur region. At fractional display scales, slight stair-stepping can still appear around the corners. Smoothing the compositor's blur boundary remains open.
 
 ## Dock extensions
 

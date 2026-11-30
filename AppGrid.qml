@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "DockModel.js" as DockModel
 
 // Every app on one grid. Type to narrow it, arrows to move, Enter to launch.
 Item {
@@ -43,6 +44,8 @@ Item {
   readonly property real searchFieldTintOpacity: 0.06
   readonly property real searchPlaceholderOpacity: 0.58
   readonly property real emptyStateOpacity: 0.7
+  readonly property color selectionColor: Util.alpha(
+    DockModel.isLightBackground(Commons.Color.background) ? "#000000" : "#ffffff", 0.36)
 
   readonly property int iconSize: Math.round(56 * Style.fontScale)
   readonly property int labelHeight: Math.ceil(labelMetrics.height) * 2
@@ -372,7 +375,8 @@ Item {
                 width: Math.min(cell.width - root.cellGutter * 2, label.contentWidth + Style.spacing.md * 2)
                 height: label.contentHeight + Style.spacing.xs * 2
                 radius: Style.cornerRadius
-                color: cell.selected ? Commons.Color.menu.selectedBackground : "transparent"
+                visible: cell.selected
+                color: root.selectionColor
               }
 
               Text {
@@ -383,7 +387,7 @@ Item {
                 width: parent.width - (root.cellGutter + Style.spacing.md) * 2
                 textFormat: Text.PlainText
                 text: root.appLibrary ? root.appLibrary.entryName(cell.modelData) : ""
-                color: cell.selected ? Commons.Color.menu.selectedText : Commons.Color.menu.text
+                color: Commons.Color.menu.text
                 font.family: Style.font.menuFamily
                 font.pixelSize: Style.font.body
                 horizontalAlignment: Text.AlignHCenter

@@ -1198,6 +1198,7 @@ ShellRoot {
     }},
     { name: "coordinate the Dock fill and outline in dark and light themes", run: function() {
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
       var background = Commons.Color.background
       var foreground = Commons.Color.foreground
       var reduceMotion = Commons.Style.reduceMotion
@@ -1207,22 +1208,34 @@ ShellRoot {
         dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
         for (var translucent of [true, false]) {
           Commons.Style.reduceMotion = translucent
-          expect(plate.roundedGlass === !translucent, "Check the outline in both translucent and rounded glass modes")
-          Commons.Color.background = "#101315"
-          Commons.Color.foreground = "#cacccc"
-          expect(Qt.rgba(plate.color.r, plate.color.g, plate.color.b, 1).toString() === "#313436",
-            "The Dock should retain the foreground tint in a dark theme")
-          expect(plate.border.color.r > plate.color.r && plate.border.color.r < Commons.Color.foreground.r,
-            "A dark theme should have an outline slightly lighter than the fill")
-          Commons.Color.background = "#fffcf0"
-          Commons.Color.foreground = "#100f0f"
-          expect(plate.color.g > Commons.Color.background.g && plate.color.b > Commons.Color.background.b
-            && plate.color.r > plate.color.b,
-            "Switching to a light theme should brighten the Dock while retaining some of the theme hue")
-          expect(plate.border.color.r < plate.color.r && plate.border.color.r > Commons.Color.foreground.r,
-            "A light theme should have an outline slightly darker than the fill")
+          expect(plate.antialiasing && plate.border.width === (translucent ? 1 : 2),
+            "Rounded corners should be antialiased with the outline width for the active background mode")
+          for (var light of [false, true]) {
+            Commons.Color.background = light ? "#fffcf0" : "#101315"
+            Commons.Color.foreground = light ? "#100f0f" : "#cacccc"
+            slider.moved(50)
+            var base = light ? 1 : 0
+            expect(plate.color.r === base && plate.color.g === base && plate.color.b === base,
+              "The Dock should use pure white or black according to the current theme")
+            expect(Math.abs(plate.color.a - (translucent ? 0.5 : 0.25)) < 0.01,
+              "At 50 percent transparency the tint should be linear or squared for the active mode")
+            if (translucent) {
+              expect(Math.abs(plate.border.color.r - Commons.Color.foreground.r) < 0.01
+                && Math.abs(plate.border.color.a - 0.20 * 0.5 / 0.9) < 0.01,
+                "The thin outline should use the theme foreground and fade with the tint")
+            } else {
+              expect(plate.border.color.toString() === (light ? "#dddddd" : "#5d5d5d"),
+                "At 50 percent transparency the frosted outline should use the expected opaque neutral gray")
+              slider.moved(75)
+              var gray = base * 0.25 + 0.73 * 0.75
+              expect(Math.abs(plate.color.a - 0.0625) < 0.01
+                && Math.abs(plate.border.color.r - gray) < 0.01 && plate.border.color.a === 1,
+                "The slider should update both frosted tint and opaque outline before release")
+            }
+          }
         }
       } finally {
+        dock.previewBackgroundTransparency = -1
         Commons.Color.background = background
         Commons.Color.foreground = foreground
         Commons.Style.reduceMotion = reduceMotion

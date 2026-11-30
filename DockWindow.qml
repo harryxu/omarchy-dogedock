@@ -55,9 +55,9 @@ PanelWindow {
   readonly property bool tucked: autohide && !(revealed || menuOpen || settingsOpen || dragging || insertIndex >= 0 || fileDrop.active)
   readonly property bool contentShown: shown && !tucked
   readonly property bool explicitBlurBackground: dock?.backgroundStyle === "blur"
-  readonly property bool blurBackground: explicitBlurBackground
+  readonly property bool blurRequested: explicitBlurBackground
     || (dock?.backgroundStyle === "system" && dock.systemBlurEnabled && !Style.reduceMotion)
-  readonly property Region backgroundBlurRegion: blurBackground && contentShown && backgroundOpacity > 0 && backgroundOpacity < 1
+  readonly property Region backgroundBlurRegion: blurRequested && contentShown && backgroundOpacity > 0 && backgroundOpacity < 1
     && plateBlur.width > 0 && plateBlur.height > 0
     && plateBlur.x < backdropGeometry.width && plateBlur.y < backdropGeometry.height
     && plateBlur.x + plateBlur.width > 0 && plateBlur.y + plateBlur.height > 0
@@ -69,13 +69,15 @@ PanelWindow {
     var clear = Math.max(0, 1 - backgroundOpacity / blurFadeStartOpacity)
     return 1 - clear * clear
   }
-  readonly property real backgroundOpacity: {
+  readonly property real backgroundTransparency: {
     var percent = dock?.previewBackgroundTransparency
     if (percent === undefined || percent < 0)
       percent = dock?.backgroundTransparency ?? DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
-    return 1 - percent / 100
+    return Math.max(0, Math.min(1, percent / 100))
   }
-  readonly property real backgroundTintOpacity: blurBackground ? backgroundOpacity * backgroundOpacity : backgroundOpacity
+  readonly property real backgroundOpacity: 1 - backgroundTransparency
+  readonly property bool frostedBackground: !!backdropLoader.item
+  readonly property real backgroundTintOpacity: frostedBackground ? backgroundOpacity * backgroundOpacity : backgroundOpacity
 
   // Each size level changes the scale by one tenth, with level 3 at full size.
   readonly property int sizeLevelOffset: 7
@@ -126,7 +128,7 @@ PanelWindow {
   readonly property int clickCancelDistance: Style.space(4)
   readonly property int reorderDragDistance: Style.space(6)
   // Highlight file drop targets and lift the icon while its slot is reordered.
-  readonly property real dropHighlightOpacity: 0.22
+  readonly property real dropHighlightOpacity: 0.36
   readonly property real dragLiftScale: 1.15
   readonly property int dragLiftDurationMs: 120
   // Where an app dragged in from the app grid would land, or -1.
@@ -625,46 +627,23 @@ PanelWindow {
     Rectangle {
       id: plate
 
-      // Weight the RGB channels for perceived brightness, then classify the theme.
-      readonly property real redBrightnessWeight: 0.2126
-      readonly property real greenBrightnessWeight: 0.7152
-      readonly property real blueBrightnessWeight: 0.0722
-      readonly property real lightThemeThreshold: 0.5
-      // Lift a light theme toward white and a dark theme toward its foreground.
-      readonly property real lightFillTintStrength: 0.6
-      readonly property real darkFillTintStrength: 0.18
-      // Mix the foreground into the fill to define the edge. Light themes need a softer edge.
-      readonly property real lightOutlineTintStrength: 0.14
-      readonly property real darkOutlineTintStrength: 0.22
-      // Let the thicker glass outline blend into the blur and the thin outline follow the fill opacity.
-      readonly property real glassOutlineOpacityScale: 0.5
-      readonly property real thinOutlineOpacityScale: 0.65
-      // The glass outline covers the inset blur boundary.
-      readonly property int glassOutlineWidth: 2
-
-      readonly property bool roundedGlass: radius > 0 && window.backgroundBlurOpacity > 0
-      readonly property bool lightTheme: {
-        var background = Commons.Color.background
-        var brightness = redBrightnessWeight * background.r + greenBrightnessWeight * background.g + blueBrightnessWeight * background.b
-        return brightness >= lightThemeThreshold
-      }
-      readonly property color surfaceColor: Qt.tint(Commons.Color.background, lightTheme
-        ? Qt.rgba(1, 1, 1, lightFillTintStrength) : Util.alpha(Commons.Color.foreground, darkFillTintStrength))
+      readonly property bool lightTheme: DockModel.isLightBackground(Commons.Color.background)
+      readonly property color surfaceColor: lightTheme ? "#ffffff" : "#000000"
 
       objectName: "dockPlate"
       anchors.fill: parent
       color: Util.alpha(surfaceColor, window.backgroundTintOpacity)
       border.color: {
-        var tintStrength = lightTheme ? lightOutlineTintStrength : darkOutlineTintStrength
-        var outline = Qt.tint(surfaceColor, Util.alpha(Commons.Color.foreground, tintStrength))
-        var opacity = roundedGlass ? window.backgroundBlurOpacity * glassOutlineOpacityScale
-          : window.backgroundOpacity * thinOutlineOpacityScale
-        return Util.alpha(outline, opacity)
+        if (window.frostedBackground) {
+          var gray = surfaceColor.r * window.backgroundOpacity + 0.73 * window.backgroundTransparency
+          return Qt.rgba(gray, gray, gray, 1)
+        }
+        return Util.alpha(Commons.Color.foreground, 0.20 * Math.min(1, window.backgroundOpacity / 0.9))
       }
-      border.width: roundedGlass ? glassOutlineWidth : Math.min(1, Style.normalBorderWidth)
+      border.width: window.frostedBackground ? 2 : 1
       radius: window.dock?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
-      antialiasing: true
+      antialiasing: radius > 0
     }
 
     HoverHandler {
@@ -948,9 +927,7 @@ PanelWindow {
         anchors.fill: parent
         anchors.margins: window.gap
         radius: Style.cornerRadius
-        color: Util.alpha(Commons.Color.accent, window.dropHighlightOpacity)
-        border.color: Commons.Color.accent
-        border.width: Style.normalBorderWidth
+        color: Util.alpha(plate.lightTheme ? "#000000" : "#ffffff", window.dropHighlightOpacity)
       }
 
       DockAppIcon {

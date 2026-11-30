@@ -31,6 +31,10 @@ function normalizeBackgroundStyle(value) {
   return value === "translucent" || value === "blur" ? value : "system"
 }
 
+function isLightBackground(color) {
+  return 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b >= 0.5
+}
+
 function normalizeId(value) {
   var id = String(value || "").trim()
   if (id.slice(-8) === ".desktop") id = id.slice(0, -8)
