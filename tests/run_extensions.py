@@ -80,9 +80,11 @@ def prepare_fixture(root):
         'Path("/sys/class/input")', 'Path(os.environ["DOGEDOCK_TEST_ROOT"]) / "keyboards"',
     ), encoding="utf-8")
     keyboards = []
-    for index, label in enumerate(("First Keyboard", "Second Keyboard")):
+    for index, (label, vendor) in enumerate((("First Keyboard", "05ac"), ("Second Keyboard", "245a"))):
         device = root / "keyboards" / f"event{index}" / "device"
         (device / "capabilities").mkdir(parents=True)
+        (device / "id").mkdir()
+        (device / "id/vendor").write_text(vendor + "\n", encoding="utf-8")
         (device / "name").write_text(label + "\n", encoding="utf-8")
         (device / "capabilities/key").write_text("74000000\n", encoding="utf-8")
         keyboards.append({"name": label.lower().replace(" ", "-"), "rules": "", "model": "",

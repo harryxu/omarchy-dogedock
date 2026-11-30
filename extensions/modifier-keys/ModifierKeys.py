@@ -53,8 +53,18 @@ def internal_name(name):
     ))
 
 
-def physical_names(input_path=Path("/sys/class/input")):
-    names = {}
+def is_apple_keyboard(device):
+    with suppress(OSError):
+        vendor = (device / "id/vendor").read_text().strip()
+        # Apple uses 05ac on USB and either 05ac or 004c on Bluetooth (0005).
+        return vendor == "05ac" or (
+            vendor == "004c" and (device / "id/bustype").read_text().strip() == "0005"
+        )
+    return False
+
+
+def physical_devices(input_path=Path("/sys/class/input")):
+    devices = {}
     for event in input_path.glob("event*"):
         if "/devices/virtual/input/" in str(event.resolve()):
             continue
@@ -72,30 +82,22 @@ def physical_names(input_path=Path("/sys/class/input")):
         except (OSError, ValueError, IndexError):
             continue
         if label:
-            names[internal_name(label)] = label
-    return names
+            devices[internal_name(label)] = {"label": label, "apple": is_apple_keyboard(device)}
+    return devices
 
 
-def physical_keyboards(devices, names):
+def physical_keyboards(devices, physical):
     keyboards = {}
     for keyboard in devices["keyboards"]:
         name = keyboard["name"]
-        base = name if name in names else re.sub(r"-[1-9][0-9]*$", "", name)
-        if base in names:
-            keyboards[name] = keyboard | {"label": names[base]}
+        base = name if name in physical else re.sub(r"-[1-9][0-9]*$", "", name)
+        if base in physical:
+            keyboards[name] = keyboard | physical[base]
     counts = Counter(keyboard["label"] for keyboard in keyboards.values())
     for name, keyboard in keyboards.items():
         if counts[keyboard["label"]] > 1:
             keyboard["label"] = f'{keyboard["label"]} ({name})'
     return dict(sorted(keyboards.items(), key=lambda item: item[1]["label"].casefold()))
-
-
-def is_apple_host():
-    for path in ("/sys/class/dmi/id/sys_vendor", "/sys/firmware/devicetree/base/compatible"):
-        with suppress(OSError):
-            if Path(path).read_bytes().strip().lower().startswith(b"apple"):
-                return True
-    return False
 
 
 def compile_keymap(keyboard, base_file):
@@ -207,7 +209,7 @@ class Settings:
     def snapshot(self):
         state, _ = self.read()
         base_file = self.base_file()
-        keyboards = physical_keyboards(compositor_devices(), physical_names())
+        keyboards = physical_keyboards(compositor_devices(), physical_devices())
         cache = {}
         rows = []
         for name, keyboard in keyboards.items():
@@ -217,10 +219,11 @@ class Settings:
             rows.append({
                 "name": name,
                 "label": keyboard["label"],
+                "apple": keyboard["apple"],
                 "defaults": cache[signature],
                 "overrides": state.get(name, {}).get("overrides", {}),
             })
-        return {"apple": is_apple_host(), "keyboards": rows}
+        return {"keyboards": rows}
 
     def base_file(self):
         path = json.loads(hypr("-j", "getoption", "input:kb_file"))["str"]
@@ -249,7 +252,7 @@ class Settings:
     def save_locked(self, changes):
         previous, old_module = self.read()
         devices = compositor_devices()
-        keyboards = physical_keyboards(devices, physical_names())
+        keyboards = physical_keyboards(devices, physical_devices())
         for name, overrides in changes.items():
             if name not in keyboards:
                 raise ValueError(f"Keyboard is no longer connected: {name}")

@@ -1,6 +1,6 @@
 # Modifier Keys
 
-Modifier Keys adds a settings page to DogeDock. Select a physical keyboard and assign Caps Lock, Control, Alt, or Super to any of the four source keys. The Alt and Win source labels appear as Option and Command on Apple computers. The mapping menus use Alt and Super on every computer.
+Modifier Keys adds a settings page to DogeDock. Select a physical keyboard and assign Caps Lock, Control, Alt, or Super to any of the four source keys. Apple keyboards show Option and Command based on the selected keyboard's hardware ID. Other keyboards show Alt and Win. The mapping menus use Alt and Super for every keyboard.
 
 ## Add to DogeDock
 

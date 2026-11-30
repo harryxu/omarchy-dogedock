@@ -68,8 +68,9 @@ ColumnLayout {
   }
 
   function sourceLabel(choice) {
-    if (choice.value === "alt" && extension.apple) return "Option"
-    if (choice.value === "super") return extension.apple ? "Command" : "Win"
+    var apple = keyboard?.apple === true
+    if (choice.value === "alt" && apple) return "Option"
+    if (choice.value === "super") return apple ? "Command" : "Win"
     return choice.label
   }
 

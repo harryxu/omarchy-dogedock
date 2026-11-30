@@ -10,7 +10,6 @@ QtObject {
   readonly property Component settingsPanel: ModifierKeysSettings { extension: root }
   readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("ModifierKeys.py")).slice("file://".length))
 
-  property bool apple: false
   property var keyboards: []
   property string operation: ""
   property string error: ""
@@ -53,7 +52,6 @@ QtObject {
     if (ok) {
       try {
         var result = JSON.parse(output.text)
-        apple = result.apple
         keyboards = result.keyboards
         loaded()
         return

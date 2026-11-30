@@ -17,6 +17,25 @@ def keyboard(name, options=""):
 
 
 class ModifierKeysTest(unittest.TestCase):
+    def test_apple_keyboard_hardware_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            device = Path(directory)
+            ids = device / "id"
+            ids.mkdir()
+            for vendor, bus, apple in [
+                ("05ac", "0003", True),
+                ("05ac", "0005", True),
+                ("004c", "0005", True),
+                ("004c", "0003", False),
+                ("245a", "0005", False),
+            ]:
+                with self.subTest(vendor=vendor, bus=bus):
+                    (ids / "vendor").write_text(vendor + "\n")
+                    (ids / "bustype").write_text(bus + "\n")
+                    self.assertEqual(modifier.is_apple_keyboard(device), apple)
+            (ids / "vendor").unlink()
+            self.assertFalse(modifier.is_apple_keyboard(device))
+
     def test_xkb_actions_and_layout_groups(self):
         lib = ctypes.CDLL("libxkbcommon.so.0")
         pointer, uint, string = ctypes.c_void_p, ctypes.c_uint, ctypes.c_char_p
@@ -96,8 +115,10 @@ class ModifierKeysTest(unittest.TestCase):
                 modifier.command("Hyprland", "--verify-config", "--config", str(settings.main))
 
             devices = {"keyboards": [keyboard("one"), keyboard("two"), keyboard("power-button")]}
+            physical = {"one": {"label": "Board 1", "apple": True},
+                        "two": {"label": "Board 2", "apple": False}}
             with (patch.object(modifier, "compositor_devices", return_value=devices),
-                  patch.object(modifier, "physical_names", return_value={"one": "Board 1", "two": "Board 2"}),
+                  patch.object(modifier, "physical_devices", return_value=physical),
                   patch.object(modifier, "hypr", side_effect=hypr),
                   patch.object(settings, "reload", side_effect=verify) as reload_config):
                 first = {"one": {"caps": "control"}, "two": {"alt": "super"}}

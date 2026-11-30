@@ -1377,7 +1377,7 @@ ShellRoot {
       findAction(findControl(content, "label", "Modifier Keys"), "Settings for Modifier Keys").clicked()
       return true
     }},
-    { name: "keep keyboard drafts separate and apply the edited mapping", run: function() {
+    { name: "show each keyboard's key labels, keep drafts separate and apply the edited mapping", run: function() {
       var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
       if (extension.operation || extension.keyboards.length !== 2) return false
       var content = dock.settingsPanel.contentItem
@@ -1387,11 +1387,15 @@ ShellRoot {
       expect(refresh && picker.height > 0 && refresh.height === picker.height,
         "The refresh button should match the keyboard selector height")
       expect(picker.value === "first-keyboard" && caps.value === "caps", "The first keyboard should start at its default")
+      expect(findItem(content, item => item.label === "Option") && findItem(content, item => item.label === "Command"),
+        "The Apple keyboard should show Option and Command")
       expect(caps.options.map(option => option.value).join(",") === "caps,control,alt,super",
         "Each modifier should have the four mapping choices")
       caps.changed("control")
       picker.changed("second-keyboard")
       expect(caps.value === "caps", "The second keyboard should keep its own settings")
+      expect(findItem(content, item => item.label === "Alt") && findItem(content, item => item.label === "Win"),
+        "The PC keyboard should show Alt and Win in the same session")
       picker.changed("first-keyboard")
       expect(caps.value === "control", "Returning to the first keyboard should retain its draft")
       findControl(content, "text", "Apply").clicked()
