@@ -1,0 +1,6 @@
+{
+  "id": "super-switcher",
+  "name": "Super Switcher",
+  "entryPoint": "SuperSwitcher.qml",
+  "settingsPanel": true
+}

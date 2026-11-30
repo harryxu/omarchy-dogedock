@@ -31,6 +31,9 @@ if command == "hyprctl":
     sys.exit(0)
 
 if command == "omarchy":
+    if args == ["plugin", "list", "--json"]:
+        print((root / "installed-plugins.json").read_text(), end="")
+        sys.exit(0)
     if len(args) != 4 or args[:3] != ["theme", "bg", "set"] or not Path(args[3]).is_relative_to(root):
         sys.exit(f"Unexpected omarchy command: {args}")
     link = Path.home() / ".local/state/omarchy/current/background"

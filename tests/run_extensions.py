@@ -255,6 +255,10 @@ def run(root):
 
     config_home = root / "config # home"
     private_config = config_home / "harryxu.dogedock/settings.json"
+    switcher_config = config_home / "omarchy"
+    switcher_config.mkdir(parents=True)
+    (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
+    write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
     environment = os.environ | {
         "DOGEDOCK_TEST_ROOT": str(root),
         "HOME": str(root / "home"),
@@ -311,8 +315,12 @@ def run(root):
                 str(root / "Second folder"), str(root / "First # folder % ready"),
             ]}},
             {"id": "wallpaper", "enabled": False},
+            {"id": "super-switcher", "enabled": False},
         ],
     }, settings
+    assert (switcher_config / "super-switcher-background-mode").read_text() == "translucent\n"
+    assert (switcher_config / "super-switcher-preview-mode").read_text() == "live\n"
+    assert (switcher_config / "super-switcher-modifiers").read_text() == "super alt\n"
     assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]

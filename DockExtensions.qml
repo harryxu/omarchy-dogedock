@@ -14,7 +14,8 @@ Item {
   readonly property var builtIns: [
     { id: "trash", label: qsTr("Trash") },
     { id: "folders", label: qsTr("Folders") },
-    { id: "wallpaper", label: qsTr("Wallpaper") }
+    { id: "wallpaper", label: qsTr("Wallpaper") },
+    { id: "super-switcher", label: qsTr("Super Switcher") }
   ]
   readonly property var builtInIds: builtIns.map(function(extension) { return extension.id })
   readonly property var entries: readEntries(configured)

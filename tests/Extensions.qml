@@ -23,6 +23,7 @@ ShellRoot {
   readonly property string helloPath: fixture + "/Hello # extension %"
   readonly property var hello: dock.extensions.instanceFor("helloext")
   readonly property var wallpaper: dock.extensions.instanceFor("wallpaper")
+  readonly property var superSwitcher: dock.extensions.instanceFor("super-switcher")
   readonly property string wallpaperDirectory: fixture + "/Pictures # 100%"
   readonly property string firstImage: wallpaperDirectory + "/A # first.png"
   readonly property string secondImage: wallpaperDirectory + "/B % second.PNG"
@@ -81,6 +82,22 @@ ShellRoot {
     path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
     watchChanges: true
     onFileChanged: reload()
+  }
+
+  FileView {
+    id: installedPlugins
+    path: test.fixture + "/installed-plugins.json"
+    blockWrites: true
+  }
+
+  FileView {
+    id: switcherBackground
+    path: Quickshell.env("XDG_CONFIG_HOME") + "/omarchy/super-switcher-background-mode"
+    property string value: ""
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: value = text().trim()
   }
 
   Window {
@@ -1203,8 +1220,87 @@ ShellRoot {
       dock.setExtensionEnabled("wallpaper", false)
       return true
     }},
-    { name: "import an external extension with a settings page and declared fields", run: function() {
+    { name: "enable Super Switcher as a built-in settings-only extension", run: function() {
       if (wallpaper || dock.savingExtension) return false
+      var content = dock.settingsPanel.contentItem
+      var toggle = findControl(content, "label", "Super Switcher")
+      expect(toggle && !toggle.checked && !superSwitcher, "Super Switcher should be opt-in")
+      expect(!findControl(content, "text", "Super Switcher"), "The disabled extension should have no sidebar entry")
+      toggle.clicked()
+      return true
+    }},
+    { name: "open the Super Switcher page from the Extensions list", run: function() {
+      if (!superSwitcher || dock.savingExtension) return false
+      var content = dock.settingsPanel.contentItem
+      expect(findControl(content, "text", "Super Switcher"), "Enabling the extension should add a sidebar entry")
+      expect(superSwitcher.icons.length === 0, "Super Switcher should publish no Dock icons")
+      findAction(findControl(content, "label", "Super Switcher"), "Settings for Super Switcher").clicked()
+      return true
+    }},
+    { name: "show only installation help when Super Switcher is absent", run: function() {
+      var content = dock.settingsPanel.contentItem
+      if (!findItem(content, function(item) { return item.text === "Super Switcher is not installed." })) return false
+      expect(findItem(content, function(item) {
+        return item.text === "omarchy plugin add https://github.com/harryxu/omarchy-super-switcher.git --enable"
+      }), "The page should show Super Switcher's official installation command")
+      expect(!findNamedObject(content, "super-switcher-background-mode"), "The page should omit settings when absent")
+      expect(findNamedObject(content, "super-switcher-project-link")?.visible,
+        "The installation help should link to the Super Switcher project")
+      dock.settingsPanel.selectedKey = "extensions"
+      installedPlugins.setText("Invalid response")
+      dock.settingsPanel.selectedKey = "extension:super-switcher"
+      return true
+    }},
+    { name: "retry a failed installation check", run: function() {
+      var retry = findControl(dock.settingsPanel.contentItem, "text", "Retry")
+      if (!retry || !retry.visible) return false
+      installedPlugins.setText(JSON.stringify([{ id: "harryxu.super-switcher", enabled: false }]))
+      retry.clicked()
+      return true
+    }},
+    { name: "edit all settings with Super Switcher installed but disabled", run: function() {
+      var content = dock.settingsPanel.contentItem
+      var background = findNamedObject(content, "super-switcher-background-mode")
+      var preview = findNamedObject(content, "super-switcher-preview-mode")
+      var modifiers = findNamedObject(content, "super-switcher-modifiers")
+      if (!background?.enabled || !preview?.enabled || !modifiers?.enabled) return false
+      expect(findItem(content, function(item) { return item.visible && item.text?.startsWith("Super Switcher is disabled.") }),
+        "The page should distinguish disabled and absent plugins")
+      expect(background.value === "system" && preview.value === "static" && modifiers.value === "alt super",
+        "Expected default background and preview plus the legacy modifier alias, got "
+          + [background.value, preview.value, modifiers.value].join(", "))
+      background.changed("translucent")
+      preview.changed("live")
+      modifiers.changed("super alt")
+      return true
+    }},
+    { name: "confirm the file watcher sees a setting created by the extension", run: function() {
+      if (switcherBackground.value !== "translucent") return false
+      var content = dock.settingsPanel.contentItem
+      if (findNamedObject(content, "super-switcher-preview-mode").value !== "live"
+          || findNamedObject(content, "super-switcher-modifiers").value !== "super alt") return false
+      dock.settingsPanel.close()
+      installedPlugins.setText(JSON.stringify([{ id: "harryxu.super-switcher", enabled: true }]))
+      dock.settingsPanel.open(Quickshell.screens[0])
+      return true
+    }},
+    { name: "read the saved Super Switcher settings each time the page opens", run: function() {
+      var content = dock.settingsPanel.contentItem
+      var background = findNamedObject(content, "super-switcher-background-mode")
+      var preview = findNamedObject(content, "super-switcher-preview-mode")
+      var modifiers = findNamedObject(content, "super-switcher-modifiers")
+      if (!background?.enabled || !preview?.enabled || !modifiers?.enabled) return false
+      expect(background.value === "translucent" && preview.value === "live" && modifiers.value === "super alt",
+        "The installed extension should display its saved values")
+      expect(!findItem(content, function(item) { return item.visible && item.text?.startsWith("Super Switcher is disabled.") }),
+        "An enabled Super Switcher should show its controls without the disabled message")
+      expect(findNamedObject(content, "super-switcher-project-link")?.visible,
+        "The settings page should link to the Super Switcher project")
+      dock.setExtensionEnabled("super-switcher", false)
+      return true
+    }},
+    { name: "import an external extension with a settings page and declared fields", run: function() {
+      if (superSwitcher || dock.savingExtension) return false
       dock.addExternalExtension(fixture + "/Custom settings")
       return true
     }},
