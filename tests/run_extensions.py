@@ -321,6 +321,7 @@ def run(root):
     assert (switcher_config / "super-switcher-background-mode").read_text() == "translucent\n"
     assert (switcher_config / "super-switcher-preview-mode").read_text() == "live\n"
     assert (switcher_config / "super-switcher-modifiers").read_text() == "super alt\n"
+    assert not (switcher_config / "super-switcher-border-width").exists()
     assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]

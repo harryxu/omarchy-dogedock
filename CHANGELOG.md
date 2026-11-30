@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Configure Omarchy Super Switcher's background, workspace previews, and shortcut modifiers from an optional DogeDock settings page.
+- Configure Omarchy Super Switcher's background, outline thickness, workspace previews, and shortcut modifiers from an optional DogeDock settings page.
 - Adjust the Dock outline thickness from 0 to 5 pixels in General settings.
 - Match Super Switcher's light and dark panel colors and update the Dock tint and outline live as transparency changes.
 - Keep explicit Dock blur working with every Omarchy menu bar style. Follow system uses ordinary translucency when compositor blur or system animations are off.

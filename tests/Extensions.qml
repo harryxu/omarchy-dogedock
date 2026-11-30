@@ -100,6 +100,17 @@ ShellRoot {
     onLoaded: value = text().trim()
   }
 
+  FileView {
+    id: switcherOutline
+    path: Quickshell.env("XDG_CONFIG_HOME") + "/omarchy/super-switcher-border-width"
+    property string value: ""
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: value = text().trim()
+    onLoadFailed: value = ""
+  }
+
   Window {
     width: 1280
     height: 800
@@ -1244,6 +1255,7 @@ ShellRoot {
         return item.text === "omarchy plugin add https://github.com/harryxu/omarchy-super-switcher.git --enable"
       }), "The page should show Super Switcher's official installation command")
       expect(!findNamedObject(content, "super-switcher-background-mode"), "The page should omit settings when absent")
+      expect(!findNamedObject(content, "super-switcher-border-width"), "The page should omit outline settings when absent")
       expect(findNamedObject(content, "super-switcher-project-link")?.visible,
         "The installation help should link to the Super Switcher project")
       dock.settingsPanel.selectedKey = "extensions"
@@ -1261,21 +1273,26 @@ ShellRoot {
     { name: "edit all settings with Super Switcher installed but disabled", run: function() {
       var content = dock.settingsPanel.contentItem
       var background = findNamedObject(content, "super-switcher-background-mode")
+      var outline = findNamedObject(content, "super-switcher-border-width")
       var preview = findNamedObject(content, "super-switcher-preview-mode")
       var modifiers = findNamedObject(content, "super-switcher-modifiers")
-      if (!background?.enabled || !preview?.enabled || !modifiers?.enabled) return false
+      if (!background?.enabled || !outline?.enabled || !preview?.enabled || !modifiers?.enabled) return false
       expect(findItem(content, function(item) { return item.visible && item.text?.startsWith("Super Switcher is disabled.") }),
         "The page should distinguish disabled and absent plugins")
       expect(background.value === "system" && preview.value === "static" && modifiers.value === "alt super",
         "Expected default background and preview plus the legacy modifier alias, got "
           + [background.value, preview.value, modifiers.value].join(", "))
+      expect(outline.value === -1 && outline.widthText === "Default"
+        && outline.minimum === -1 && outline.maximum === 6 && outline.integer && outline.tickCount === 8,
+        "The outline setting should start at Default and offer the full pixel range")
       background.changed("translucent")
+      outline.adjust(outline.step)
       preview.changed("live")
       modifiers.changed("super alt")
       return true
     }},
     { name: "confirm the file watcher sees a setting created by the extension", run: function() {
-      if (switcherBackground.value !== "translucent") return false
+      if (switcherBackground.value !== "translucent" || switcherOutline.value !== "0") return false
       var content = dock.settingsPanel.contentItem
       if (findNamedObject(content, "super-switcher-preview-mode").value !== "live"
           || findNamedObject(content, "super-switcher-modifiers").value !== "super alt") return false
@@ -1287,15 +1304,41 @@ ShellRoot {
     { name: "read the saved Super Switcher settings each time the page opens", run: function() {
       var content = dock.settingsPanel.contentItem
       var background = findNamedObject(content, "super-switcher-background-mode")
+      var outline = findNamedObject(content, "super-switcher-border-width")
       var preview = findNamedObject(content, "super-switcher-preview-mode")
       var modifiers = findNamedObject(content, "super-switcher-modifiers")
-      if (!background?.enabled || !preview?.enabled || !modifiers?.enabled) return false
+      if (!background?.enabled || !outline?.enabled || !preview?.enabled || !modifiers?.enabled) return false
       expect(background.value === "translucent" && preview.value === "live" && modifiers.value === "super alt",
         "The installed extension should display its saved values")
+      expect(outline.value === 0 && outline.widthText === "0 px", "A saved zero should reopen as zero instead of Default")
       expect(!findItem(content, function(item) { return item.visible && item.text?.startsWith("Super Switcher is disabled.") }),
         "An enabled Super Switcher should show its controls without the disabled message")
       expect(findNamedObject(content, "super-switcher-project-link")?.visible,
         "The settings page should link to the Super Switcher project")
+      outline.dragging = true
+      outline.liveValue = 6
+      outline.moved(6)
+      return true
+    }},
+    { name: "show the dragged outline width and save it on release", run: function() {
+      var outline = findNamedObject(dock.settingsPanel.contentItem, "super-switcher-border-width")
+      expect(outline.widthText === "6 px" && outline.value === 0 && switcherOutline.value === "0",
+        "Dragging should update the readout and preserve the saved width until release")
+      outline.dragging = false
+      outline.released(6)
+      return true
+    }},
+    { name: "save the maximum Super Switcher outline width and restore the default", run: function() {
+      var outline = findNamedObject(dock.settingsPanel.contentItem, "super-switcher-border-width")
+      if (switcherOutline.value !== "6" || !outline.enabled) return false
+      expect(outline.value === 6 && outline.widthText === "6 px", "The outline slider should show the saved width")
+      outline.released(outline.minimum)
+      return true
+    }},
+    { name: "return to the automatic outline width after removing the override", run: function() {
+      var outline = findNamedObject(dock.settingsPanel.contentItem, "super-switcher-border-width")
+      if (switcherOutline.value || !outline.enabled) return false
+      expect(outline.value === -1 && outline.widthText === "Default", "Resetting the width should select Default")
       dock.setExtensionEnabled("super-switcher", false)
       return true
     }},

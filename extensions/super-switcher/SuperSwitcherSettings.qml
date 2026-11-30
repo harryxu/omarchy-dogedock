@@ -80,16 +80,41 @@ ColumnLayout {
     required property string label
     required property string fileName
     required property var options
+    property bool useWidthSlider: false
     property string description: ""
     property string current: options[0].value
     property string saving: ""
     property string readState: "loading"
     property string errorMessage: ""
     property var normalize: function(raw) { return raw.trim() }
+    readonly property bool editable: readState === "ready" && !saving
 
     Layout.fillWidth: true
     Layout.minimumWidth: 0
     spacing: Style.spacing.xs
+
+    function save(selection) {
+      if (!editable || selection === current
+        || !options.some(function(option) { return option.value === selection })) return
+      errorMessage = ""
+      saving = selection
+      if (useWidthSlider && selection === options[0].value) {
+        removePreference.started = false
+        removePreference.running = true
+      } else {
+        preference.setText(selection + "\n")
+      }
+    }
+
+    function finishSave(success) {
+      if (success) {
+        current = saving
+        preference.reload()
+      } else {
+        errorMessage = qsTr("Could not save this setting.")
+      }
+      saving = ""
+    }
 
     FileView {
       id: preference
@@ -114,40 +139,114 @@ ColumnLayout {
           field.readState = "error"
         }
       }
-      onSaved: {
-        field.current = field.saving
-        field.saving = ""
-        reload()
-      }
-      onSaveFailed: {
-        field.saving = ""
-        field.errorMessage = qsTr("Could not save this setting.")
+      onSaved: field.finishSave(true)
+      onSaveFailed: field.finishSave(false)
+    }
+
+    Process {
+      id: removePreference
+
+      property bool started: false
+      command: ["rm", "-f", "--", preference.path]
+
+      onStarted: started = true
+      onRunningChanged: if (!running && !started) field.finishSave(false)
+      onExited: function(exitCode, exitStatus) {
+        field.finishSave(exitCode === 0 && exitStatus === 0)
       }
     }
 
-    Label {
-      text: field.label
-      font.bold: true
+    RowLayout {
+      Layout.fillWidth: true
+      spacing: Style.spacing.xs
+
+      Label {
+        text: field.label
+        font.bold: true
+      }
+
+      Label {
+        Layout.fillWidth: false
+        visible: field.useWidthSlider
+        text: editor.item?.widthText ?? ""
+      }
     }
 
-    Dropdown {
-      objectName: field.fileName
+    Loader {
+      id: editor
+
       Layout.fillWidth: true
       Layout.minimumWidth: 0
-      label: field.label
-      showLabel: false
-      Accessible.name: label
-      options: field.options
-      value: field.current
-      enabled: field.readState === "ready" && !field.saving
-      onChanged: function(selection) {
-        // The themed dropdown assigns its own value before emitting changed.
-        value = Qt.binding(function() { return field.current })
-        if (!enabled || selection === field.current
-          || !field.options.some(function(option) { return option.value === selection })) return
-        field.errorMessage = ""
-        field.saving = selection
-        preference.setText(selection + "\n")
+      Layout.leftMargin: field.useWidthSlider ? Style.spacing.xs : 0
+      Layout.rightMargin: Layout.leftMargin
+      enabled: field.useWidthSlider ? field.readState === "ready" : field.editable
+      sourceComponent: field.useWidthSlider ? widthEditor : choiceEditor
+    }
+
+    Component {
+      id: choiceEditor
+
+      Dropdown {
+        objectName: field.fileName
+        label: field.label
+        showLabel: false
+        Accessible.name: label
+        options: field.options
+        value: field.current
+        onChanged: function(selection) {
+          // The themed dropdown assigns its own value before emitting changed.
+          value = Qt.binding(function() { return field.current })
+          field.save(selection)
+        }
+      }
+    }
+
+    Component {
+      id: widthEditor
+
+      PanelSlider {
+        id: slider
+
+        readonly property string widthText: field.options[liveValue - minimum]?.label ?? ""
+
+        objectName: field.fileName
+        value: field.options.findIndex(function(option) { return option.value === (field.saving || field.current) }) + minimum
+        minimum: -1
+        maximum: field.options.length + minimum - 1
+        step: 1
+        integer: true
+        tickCount: field.options.length
+        trackColor: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+        fillColor: Commons.Color.accent
+        knobColor: Commons.Color.accent
+        tickColor: Commons.Color.popups.background
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Slider
+        Accessible.name: field.label
+        Accessible.description: widthText
+        Accessible.onIncreaseAction: adjust(step)
+        Accessible.onDecreaseAction: adjust(-step)
+        Keys.onLeftPressed: adjust(-step)
+        Keys.onRightPressed: adjust(step)
+        Keys.onDownPressed: adjust(-step)
+        Keys.onUpPressed: adjust(step)
+        onReleased: function(width) {
+          var option = field.options[width - minimum]
+          if (option) field.save(option.value)
+          liveValue = value
+        }
+
+        function adjust(delta) {
+          released(Math.max(minimum, Math.min(maximum, value + delta)))
+        }
+
+        BorderSurface {
+          anchors.fill: parent
+          visible: slider.activeFocus
+          color: "transparent"
+          radius: Style.cornerRadius
+          borderSpec: Border.controlSpec("focus", Commons.Color.popups.text, Commons.Color.accent)
+        }
       }
     }
 
@@ -279,6 +378,16 @@ ColumnLayout {
         description: current === "blur" ? qsTr("Always blur the background, even when system blur is off.")
           : current === "translucent" ? qsTr("Always use a translucent background.")
           : qsTr("Blur the background when system animations and Hyprland blur are both on.")
+      }
+
+      Setting {
+        label: qsTr("Outline thickness")
+        fileName: "super-switcher-border-width"
+        useWidthSlider: true
+        options: [{ value: "default", label: qsTr("Default") }].concat(Array.from({ length: 7 }, function(_, width) {
+          return { value: String(width), label: qsTr("%1 px").arg(width) }
+        }))
+        description: qsTr("The first stop restores the default width of 2 px for rounded frosted panels and 1 px otherwise. 0 px hides the outline.")
       }
 
       Setting {
