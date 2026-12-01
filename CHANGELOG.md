@@ -2,14 +2,20 @@
 
 ## Unreleased
 
+## v0.5.0
+
 - Add external extensions with the plus button beside the Extensions heading. Hover over it for installation guidance.
 - Open the extension development documentation with the document icon beside the plus button.
 - Configure Omarchy Super Switcher's background, outline thickness, workspace previews, and shortcut modifiers from an optional DogeDock settings page.
+- Configure keyboard modifier key remapping from an optional Modifier Keys settings extension, showing modifier labels for the selected keyboard.
 - Adjust the Dock outline thickness from 0 to 5 pixels in General settings.
 - Match Super Switcher's light and dark panel colors and update the Dock tint and outline live as transparency changes.
 - Keep explicit Dock blur working with every Omarchy menu bar style. Follow system uses ordinary translucency when compositor blur or system animations are off.
 - Keep Super Switcher blurred when the Dock automatically hides after the switcher opens.
+- Force-quit a running app from its Dock context menu.
 - Skip future Trash confirmations from the confirmation dialog and turn them back on from the Trash settings page.
+
+[Compare v0.3.0 and v0.5.0](https://github.com/harryxu/omarchy-dogedock/compare/v0.3.0...v0.5.0)
 
 ## v0.3.0
 
