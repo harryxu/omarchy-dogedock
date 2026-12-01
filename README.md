@@ -65,7 +65,7 @@ Open **Settings → Extensions** to enable extensions and edit their settings. T
 - [Trash](extensions/trash/README.md)
 - [Folders](extensions/folders/README.md)
 - [Wallpaper](extensions/wallpaper/README.md)
-- [Modifier Keys](extensions/modifier-keys/README.md) adds per-keyboard mapping settings when imported.
+- [Modifier Keys](extensions/modifier-keys/README.md)
 - **Super Switcher** adds a settings page for background style, outline thickness, workspace previews, and shortcut modifiers. Enable it under **Extensions**, then select **Super Switcher** in the sidebar. If you haven't installed Omarchy Super Switcher, the page shows its install command.
 
 ### External extensions

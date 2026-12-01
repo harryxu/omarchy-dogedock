@@ -6,9 +6,8 @@ Modifier Keys adds a settings page to DogeDock. Select a physical keyboard and a
 
 Requires DogeDock, Hyprland with Lua configuration, Python 3, and `xkbcli` from `libxkbcommon`.
 
-1. Open **DogeDock Settings → Extensions** and click **+**.
-2. Select the `extensions/modifier-keys` directory in this checkout.
-3. Open **Modifier Keys** from the sidebar or use its **Settings** button under **Extensions**.
+1. Open **DogeDock Settings → Extensions** and enable **Modifier Keys**.
+2. Open **Modifier Keys** from the sidebar or use its **Settings** button under **Extensions**.
 
 ## Apply or restore mappings
 
@@ -20,6 +19,6 @@ Mapping Control, Alt, or Super changes both physical sides. Mapping Alt also rep
 
 On the first save, the extension backs up `$XDG_CONFIG_HOME/hypr/hyprland.lua` and adds a `dofile` line marked `harryxu.modifier-keys`. It writes the device rules to `hypr/modifier-keys.lua` and stores keymaps and the backup in `hypr/modifier-keys/`. With `XDG_CONFIG_HOME` unset, these paths are under `~/.config`. The generated rules load with Hyprland, including before Omarchy Shell starts.
 
-Disabling or removing the extension in DogeDock preserves applied mappings. To remove all of its mappings, remove the marked `dofile` line in `hyprland.lua`, run `hyprctl reload` and `hyprctl configerrors`, then remove `hypr/modifier-keys.lua` and any generated keymaps you no longer need.
+Disabling the extension in DogeDock preserves applied mappings. To remove all of its mappings, remove the marked `dofile` line in `hyprland.lua`, run `hyprctl reload` and `hyprctl configerrors`, then remove `hypr/modifier-keys.lua` and any generated keymaps you no longer need.
 
 From the checkout root, run `/usr/bin/python -B extensions/modifier-keys/test_modifier_keys.py` to check key actions and configuration writes.

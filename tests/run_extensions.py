@@ -333,6 +333,7 @@ def run(root):
             ]}},
             {"id": "wallpaper", "enabled": False},
             {"id": "super-switcher", "enabled": False},
+            {"id": "modifier-keys", "enabled": False},
         ],
     }, settings
     trash = json.loads((private_config.parent / "trash.json").read_text(encoding="utf-8"))

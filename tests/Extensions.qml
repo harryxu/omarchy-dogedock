@@ -1429,21 +1429,26 @@ ShellRoot {
       expect(dock.settingsPanel.selectedKey === "extensions", "Removing the active extension should return to Extensions")
       return true
     }},
-    { name: "import Modifier Keys as a settings-only Dock extension", run: function() {
-      dock.addExternalExtension(fixture + "/DogeDock/extensions/modifier-keys")
+    { name: "enable Modifier Keys as a built-in settings-only extension", run: function() {
+      var content = dock.settingsPanel.contentItem
+      var toggle = findControl(content, "label", "Modifier Keys")
+      expect(toggle && !toggle.checked && !dock.extensions.instanceFor("modifier-keys"),
+        "Modifier Keys should be opt-in")
+      expect(!findControl(content, "text", "Modifier Keys"), "The disabled extension should have no sidebar entry")
+      toggle.clicked()
       return true
     }},
     { name: "open Modifier Keys from the Extensions list", run: function() {
-      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      var extension = dock.extensions.instanceFor("modifier-keys")
       if (!extension || dock.savingExtension) return false
-      expect(extension.icons.length === 0 && !visibleIds(dock.extensions).includes("harryxu.modifier-keys"),
+      expect(extension.icons.length === 0 && !visibleIds(dock.extensions).includes("modifier-keys"),
         "Modifier Keys should publish no Dock icons")
       var content = dock.settingsPanel.contentItem
       findAction(findControl(content, "label", "Modifier Keys"), "Settings for Modifier Keys").clicked()
       return true
     }},
     { name: "show each keyboard's key labels, keep drafts separate and apply the edited mapping", run: function() {
-      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation || extension.keyboards.length !== 2) return false
       var content = dock.settingsPanel.contentItem
       var picker = findItem(content, item => item.label === "Keyboard" && typeof item.changed === "function")
@@ -1467,7 +1472,7 @@ ShellRoot {
       return true
     }},
     { name: "reopen Modifier Keys and restore the saved mapping", run: function() {
-      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation || extension.keyboards[0].overrides.caps !== "control") return false
       var content = dock.settingsPanel.contentItem
       var pageKey = dock.settingsPanel.selectedKey
@@ -1475,8 +1480,8 @@ ShellRoot {
       dock.settingsPanel.selectedKey = pageKey
       return true
     }},
-    { name: "apply restored defaults and remove the extension", run: function() {
-      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+    { name: "apply restored defaults and disable the extension", run: function() {
+      var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation) return false
       var content = dock.settingsPanel.contentItem
       var caps = findItem(content, item => item.label === "Caps Lock" && typeof item.changed === "function")
@@ -1487,13 +1492,13 @@ ShellRoot {
       return true
     }},
     { name: "unload Modifier Keys with its applied defaults intact", run: function() {
-      var extension = dock.extensions.instanceFor("harryxu.modifier-keys")
+      var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation || extension.keyboards[0].overrides.caps !== undefined) return false
-      dock.removeExternalExtension(fixture + "/DogeDock/extensions/modifier-keys")
+      dock.setExtensionEnabled("modifier-keys", false)
       return true
     }},
     { name: "select square Dock corners from General settings", run: function() {
-      if (dock.extensions.instanceFor("harryxu.modifier-keys") || dock.savingExtension) return false
+      if (dock.extensions.instanceFor("modifier-keys") || dock.savingExtension) return false
       dock.settingsPanel.selectedKey = "general"
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
