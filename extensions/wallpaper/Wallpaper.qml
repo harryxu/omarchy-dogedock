@@ -51,6 +51,7 @@ QtObject {
   }
 
   function iconClicked(iconId, button, anchor) {
+    refreshPreview()
     if (anchor.current) {
       if (!anchor.current.item.dialogOpen) anchor.current.close()
       return
@@ -102,6 +103,7 @@ QtObject {
       root.error = qsTr("Could not read the saved wallpaper settings.")
     }
     ready = true
+    refreshPreview()
     if (config.mode === "directory" && config.directory) rotation.start()
   }
 
@@ -149,6 +151,7 @@ QtObject {
       if (request.operation === "save" || result.image) lastPath = ""
     }
     if (result.path) lastPath = result.path
+    if (result.preview) applyPreview(result.preview)
     var messages = {
       image: qsTr("Choose a readable image."),
       directory: qsTr("Could not read the wallpaper directory."),
@@ -190,25 +193,27 @@ QtObject {
     menuWorker.running = true
   }
 
-  function updateCurrentWallpaper(line) {
-    var text = String(line || "").trim()
-    if (!text) return
+  function applyPreview(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return
+    var path = localPath(data.path)
+    var signature = path && typeof data.signature === "string" ? data.signature : ""
+    if (path !== currentWallpaperPath || signature !== currentWallpaperSignature) {
+      currentWallpaperPath = path
+      currentWallpaperSignature = signature
+      currentWallpaperRevision += 1
+    }
+  }
+
+  function updateCurrentWallpaper(text) {
+    var raw = String(text || "").trim()
+    if (!raw) return
     try {
-      var data = JSON.parse(text)
-      if (!data || typeof data !== "object" || Array.isArray(data)) return
-      var path = localPath(data.path)
-      var signature = path && typeof data.signature === "string" ? data.signature : ""
-      if (path !== currentWallpaperPath || signature !== currentWallpaperSignature) {
-        currentWallpaperPath = path
-        currentWallpaperSignature = signature
-        currentWallpaperRevision += 1
-      }
+      applyPreview(JSON.parse(raw))
     } catch (error) {}
   }
 
-  Component.onDestruction: {
-    watcherRestart.stop()
-    backgroundWatcher.running = false
+  function refreshPreview() {
+    if (ready && config.showDockIcon && !previewQuery.running) previewQuery.running = true
   }
 
   property Process menuWorker: Process {
@@ -269,30 +274,13 @@ QtObject {
     }
   }
 
-  property Timer watcherRestart: Timer {
-    id: watcherRestart
+  property Process previewQuery: Process {
+    id: previewQuery
 
-    interval: 5000
-    onTriggered: {
-      if (root.ready && root.config.showDockIcon && !root.backgroundWatcher.running)
-        root.backgroundWatcher.running = true
-    }
-  }
-
-  property Process backgroundWatcher: Process {
-    id: backgroundWatcher
-
-    running: root.ready && root.config.showDockIcon
-    command: ["/usr/bin/python", root.helper, "watch"]
-    stdout: SplitParser {
-      onRead: function(line) { root.updateCurrentWallpaper(line) }
-    }
-    onRunningChanged: {
-      if (running) watcherRestart.stop()
-      else if (root.ready && root.config.showDockIcon && !watcherRestart.running) watcherRestart.start()
-    }
-    onExited: {
-      if (root.ready && root.config.showDockIcon) watcherRestart.restart()
+    command: ["/usr/bin/python", root.helper, "preview"]
+    stdout: StdioCollector { id: previewOutput }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode === 0 && exitStatus === 0) root.updateCurrentWallpaper(previewOutput.text)
     }
   }
 }

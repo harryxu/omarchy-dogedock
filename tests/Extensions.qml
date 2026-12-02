@@ -1129,7 +1129,6 @@ ShellRoot {
     { name: "enable the optional wallpaper icon without reapplying the image", run: function() {
       if (wallpaper.busy) return false
       expect(wallpaper.lastPath === secondImage && !wallpaper.rotation.running, "Single mode should apply once")
-      expect(!wallpaper.backgroundWatcher.running, "Wallpaper watcher should stay stopped while the Dock icon is hidden")
       var toggle = findNamedObject(dock.settingsPanel.contentItem, "wallpaperDockIconSwitch")
       expect(toggle && !toggle.checked && !wallpaperSlot(), "Wallpaper should default to no Dock icon")
       toggle.toggled()
@@ -1138,12 +1137,15 @@ ShellRoot {
     { name: "open the same single-image menu with either mouse button", run: function() {
       var slot = wallpaperSlot()
       if (wallpaper.busy || !slot) return false
+      var baseIcon = findNamedObject(slot, "wallpaperIconBase")
       var preview = findNamedObject(slot, "wallpaperIconPreview")
-      var badge = findNamedObject(slot, "wallpaperIconBadge")
-      if (!wallpaper.backgroundWatcher.running || wallpaper.currentWallpaperPath !== secondImage
-        || !preview || preview.status !== Image.Ready || !badge || !badge.visible) return false
+      if (wallpaper.currentWallpaperPath !== secondImage
+        || !baseIcon || !baseIcon.visible
+        || !preview || preview.status !== Image.Ready) return false
       expect(wallpaper.pathFromUrl(preview.source) === secondImage,
         "The Dock icon preview should render the active system wallpaper")
+      expect(preview.width > 0 && preview.width < baseIcon.width && preview.height < baseIcon.height,
+        "The wallpaper preview should sit centered inside the full-size base icon")
       extensionWindow.activateExtension(slot)
       var left = extensionWindow.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
       extensionWindow.closeMenu()
@@ -1303,9 +1305,8 @@ ShellRoot {
       return true
     }},
     { name: "remove the wallpaper extension after saving the hidden icon preference", run: function() {
-      if (wallpaper.busy || wallpaperSlot() || wallpaper.backgroundWatcher.running) return false
-      expect(wallpaper.rotation.running && !wallpaper.config.showDockIcon && !wallpaper.backgroundWatcher.running,
-        "Hiding the icon should leave rotation active and stop the wallpaper watcher")
+      if (wallpaper.busy || wallpaperSlot()) return false
+      expect(wallpaper.rotation.running && !wallpaper.config.showDockIcon, "Hiding the icon should leave rotation active")
       dock.setExtensionEnabled("wallpaper", false)
       return true
     }},
