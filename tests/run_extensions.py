@@ -368,6 +368,7 @@ def run(root):
     assert wallpaper == {
         "mode": "directory", "image": str(root / "Drop # image.png"),
         "directory": str(root / "Menu # directory"), "minutes": 15, "order": "filename", "showDockIcon": False,
+        "showWallpaperPreview": False,
     }, wallpaper
     # Open and drop use independent processes, so their log order can vary.
     assert sorted(args for args in calls if args[0] == "gio") == [

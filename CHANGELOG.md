@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show the current wallpaper on a paper-roll Dock icon, or turn off the preview to use a fixed terracotta photo icon.
 - Switch to the previous or next wallpaper from the Wallpaper Dock menu in directory rotation mode.
 
 ## v0.5.0

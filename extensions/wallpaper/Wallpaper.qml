@@ -10,8 +10,8 @@ QtObject {
 
   readonly property var icons: config.showDockIcon ? [{
     id: "wallpaper",
-    iconName: "preferences-desktop-wallpaper",
-    iconComponent: wallpaperIcon,
+    iconSource: Qt.resolvedUrl("icons/wallpaper.svg"),
+    iconComponent: config.showWallpaperPreview && currentWallpaperPath ? wallpaperIcon : null,
     wallpaperUrl: currentWallpaperPath ? Commons.Util.fileUrl(currentWallpaperPath) : "",
     wallpaperRevision: currentWallpaperRevision,
     tooltip: qsTr("Wallpaper"),
@@ -90,6 +90,7 @@ QtObject {
       directory: localPath(value.directory),
       order: value.order === "random" ? "random" : "filename",
       showDockIcon: value.showDockIcon === true,
+      showWallpaperPreview: value.showWallpaperPreview !== false,
       minutes: Number.isInteger(minutes) && minutes >= 1 && minutes <= 1440 ? minutes : 15
     }
   }
@@ -213,7 +214,8 @@ QtObject {
   }
 
   function refreshPreview() {
-    if (ready && config.showDockIcon && !previewQuery.running) previewQuery.running = true
+    if (ready && config.showDockIcon && config.showWallpaperPreview && !previewQuery.running)
+      previewQuery.running = true
   }
 
   property Process menuWorker: Process {

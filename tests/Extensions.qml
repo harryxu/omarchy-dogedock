@@ -1112,7 +1112,7 @@ ShellRoot {
       toggle.clicked()
       return true
     }},
-    { name: "navigate to the extension-owned page and apply a single image", run: function() {
+    { name: "enable the wallpaper icon before choosing an image", run: function() {
       if (!wallpaper || !wallpaper.ready || dock.savingExtension) return false
       var content = dock.settingsPanel.contentItem
       expect(findControl(content, "text", "Wallpaper"), "Enabled extensions should have a sidebar entry")
@@ -1123,30 +1123,49 @@ ShellRoot {
       var picker = findNamedObject(content, "wallpaperImagePicker")
       expect(picker && page.pathFromUrl(Commons.Util.fileUrl(secondImage)) === secondImage,
         "The picker should preserve special characters in a local path")
+      var toggle = findNamedObject(content, "showDockIcon")
+      expect(toggle && !toggle.checked && !wallpaperSlot(), "Wallpaper should default to no Dock icon")
+      toggle.toggled()
+      return true
+    }},
+    { name: "use the terracotta roll when no system wallpaper is available", run: function() {
+      var slot = wallpaperSlot()
+      if (wallpaper.busy || !slot) return false
+      expect(String(slot.iconSource).endsWith("/icons/wallpaper.svg") && !slot.icon.iconComponent,
+        "An empty wallpaper should use the bundled fixed icon")
+      var toggle = findNamedObject(dock.settingsPanel.contentItem, "showWallpaperPreview")
+      expect(toggle.visible && toggle.checked, "Preview should default to on")
+      toggle.toggled()
+      return true
+    }},
+    { name: "apply an image with the Dock preview turned off", run: function() {
+      if (wallpaper.busy || wallpaper.config.showWallpaperPreview) return false
+      var content = dock.settingsPanel.contentItem
+      var page = findItem(content, function(item) { return item.wallpaper === wallpaper })
       page.image = secondImage
       findControl(content, "text", "Apply").clicked()
       return true
     }},
-    { name: "enable the optional wallpaper icon without reapplying the image", run: function() {
+    { name: "switch from the fixed icon to the preview without reapplying the image", run: function() {
       if (wallpaper.busy) return false
       expect(wallpaper.lastPath === secondImage && !wallpaper.rotation.running, "Single mode should apply once")
-      var toggle = findNamedObject(dock.settingsPanel.contentItem, "wallpaperDockIconSwitch")
-      expect(toggle && !toggle.checked && !wallpaperSlot(), "Wallpaper should default to no Dock icon")
-      toggle.toggled()
+      expect(!wallpaperSlot().icon.iconComponent, "The fixed icon should not load a wallpaper thumbnail")
+      findNamedObject(dock.settingsPanel.contentItem, "showWallpaperPreview").toggled()
       return true
     }},
     { name: "open the same single-image menu with either mouse button", run: function() {
       var slot = wallpaperSlot()
       if (wallpaper.busy || !slot) return false
-      var baseIcon = findNamedObject(slot, "wallpaperIconBase")
+      var artwork = findNamedObject(slot, "wallpaperIconArtwork")
       var preview = findNamedObject(slot, "wallpaperIconPreview")
       if (wallpaper.currentWallpaperPath !== secondImage
-        || !baseIcon || !baseIcon.visible
-        || !preview || preview.status !== Image.Ready) return false
+        || !artwork || artwork.status !== Image.Ready
+        || !preview || !preview.visible || preview.status !== Image.Ready) return false
       expect(wallpaper.pathFromUrl(preview.source) === secondImage,
         "The Dock icon preview should render the active system wallpaper")
-      expect(preview.width > 0 && preview.width < baseIcon.width && preview.height < baseIcon.height,
-        "The wallpaper preview should sit centered inside the full-size base icon")
+      expect(preview.width >= extensionWindow.iconSize * 0.95 && preview.height >= extensionWindow.iconSize * 0.85
+        && String(artwork.source).endsWith("/icons/paper-curl.svg") && artwork.height <= extensionWindow.iconSize * 0.21,
+        "The wallpaper should fill the paper face above the rolled edge")
       extensionWindow.activateExtension(slot)
       var left = extensionWindow.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
       extensionWindow.closeMenu()
@@ -1336,7 +1355,13 @@ ShellRoot {
       expect(wallpaper.lastPath === menuDirectory + "/Current.PNG" && wallpaper.rotation.running,
         "Copying dropped images should leave the wallpaper and countdown active")
       expect(wallpaper.error.length > 0, "Invalid images and name collisions should be reported")
-      findNamedObject(dock.settingsPanel.contentItem, "wallpaperDockIconSwitch").toggled()
+      findNamedObject(dock.settingsPanel.contentItem, "showWallpaperPreview").toggled()
+      return true
+    }},
+    { name: "keep rotation active with the fixed icon and hide it", run: function() {
+      if (wallpaper.busy || wallpaperSlot().icon.iconComponent) return false
+      expect(wallpaper.rotation.running, "Turning off the preview should leave rotation active")
+      findNamedObject(dock.settingsPanel.contentItem, "showDockIcon").toggled()
       return true
     }},
     { name: "remove the wallpaper extension after saving the hidden icon preference", run: function() {

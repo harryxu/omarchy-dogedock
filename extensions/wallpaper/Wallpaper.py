@@ -132,7 +132,7 @@ def apply(settings_path, settings, operation, last_path):
     single = settings["mode"] == "single"
     selected = Path(settings["image"] if single else settings["directory"])
     result = {"saved": False, "error": "", "path": ""}
-    if single and not is_image(selected):
+    if operation != "save-only" and single and not is_image(selected):
         return {**result, "error": "image"}
 
     if operation in ("save", "save-only"):
@@ -143,7 +143,7 @@ def apply(settings_path, settings, operation, last_path):
             return {**result, "error": "save"}
 
     if operation == "save-only":
-        return {**result, "preview": current_preview()}
+        return result
 
     if single:
         target = selected
@@ -155,14 +155,14 @@ def apply(settings_path, settings, operation, last_path):
         if target is None:
             return {**result, "error": "empty"}
         if already_applied:
-            return {**result, "path": str(target), "preview": current_preview()}
+            return {**result, "path": str(target)}
 
     try:
         subprocess.run(["omarchy", "theme", "bg", "set", str(target)],
                        check=True, timeout=15, stdout=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return {**result, "error": "apply"}
-    return {**result, "path": str(target), "preview": current_preview()}
+    return {**result, "path": str(target)}
 
 
 def dropped_image(uri):
@@ -219,4 +219,6 @@ if __name__ == "__main__":
         settings_path, settings = Path(settings_path), json.loads(config)
         result = (drop_images(settings_path, settings, json.load(sys.stdin)) if operation == "drop"
                   else apply(settings_path, settings, operation, last_path))
+        if (result.get("saved") or result.get("path")) and settings.get("showDockIcon") and settings.get("showWallpaperPreview", True):
+            result["preview"] = current_preview()
         print(json.dumps(result))

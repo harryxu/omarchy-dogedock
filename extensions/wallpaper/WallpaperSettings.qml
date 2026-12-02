@@ -292,31 +292,47 @@ ColumnLayout {
     }
   }
 
-  RowLayout {
+  component IconPreference: RowLayout {
+    id: preference
+
+    required property string label
+    required property string setting
+
     Layout.fillWidth: true
     spacing: Style.spacing.xs
 
     Label {
-      text: qsTr("Show icon in Dock")
+      text: preference.label
     }
 
     ToggleSwitch {
-      objectName: "wallpaperDockIconSwitch"
-      checked: page.wallpaper.config.showDockIcon
+      objectName: preference.setting
+      checked: page.wallpaper.config[preference.setting]
       enabled: page.wallpaper.ready && !page.wallpaper.busy
       foreground: Commons.Color.popups.text
       activeFocusOnTab: true
       hasCursor: activeFocus
       Accessible.role: Accessible.CheckBox
-      Accessible.name: qsTr("Show icon in Dock")
+      Accessible.name: preference.label
       Accessible.checkable: true
       Accessible.checked: checked
       Accessible.onPressAction: if (enabled) toggled()
       Keys.onReturnPressed: toggled()
       Keys.onEnterPressed: toggled()
       Keys.onSpacePressed: toggled()
-      onToggled: page.wallpaper.savePreferences({ showDockIcon: !checked })
+      onToggled: page.wallpaper.savePreferences({ [preference.setting]: !checked })
     }
+  }
+
+  IconPreference {
+    label: qsTr("Show icon in Dock")
+    setting: "showDockIcon"
+  }
+
+  IconPreference {
+    visible: page.wallpaper.config.showDockIcon
+    label: qsTr("Preview wallpaper in Dock icon")
+    setting: "showWallpaperPreview"
   }
 
   Button {
