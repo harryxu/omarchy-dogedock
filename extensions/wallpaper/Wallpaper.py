@@ -1,10 +1,12 @@
 """Persist the wallpaper settings and apply an image through Omarchy."""
 
+import ctypes
 import json
 import os
 from pathlib import Path
 import random
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -47,6 +49,119 @@ def current_background():
         return current if current.is_file() else None
     except (OSError, RuntimeError):
         return None
+
+
+def current_preview():
+    current = current_background()
+    if current is None or not is_image(current):
+        return {"path": "", "signature": ""}
+    try:
+        stat = current.stat()
+    except OSError:
+        return {"path": "", "signature": ""}
+    return {"path": str(current), "signature": f"{stat.st_mtime_ns}:{stat.st_size}"}
+
+
+def watch_background():
+    try:
+        ctypes.CDLL("libc.so.6").prctl(1, signal.SIGTERM)
+    except OSError:
+        pass
+    if os.getppid() == 1:
+        return
+
+    home = Path.home()
+    target_dir = home / ".local/state/omarchy/current"
+    loop = GLib.MainLoop()
+    signal_source = GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: loop.quit() or False)
+    state = {
+        "last_state": None,
+        "monitor": None,
+        "watched_dir": None,
+        "timeout_id": 0,
+    }
+
+    def deepest_existing_dir():
+        candidate = target_dir
+        while candidate != home and candidate != candidate.parent:
+            if candidate.is_dir():
+                return candidate
+            candidate = candidate.parent
+        return home
+
+    def emit():
+        state["timeout_id"] = 0
+        if state["watched_dir"] != target_dir or not target_dir.is_dir():
+            attach_monitor()
+        preview = current_preview()
+        if preview != state["last_state"]:
+            state["last_state"] = preview
+            try:
+                print(json.dumps(preview), flush=True)
+            except BrokenPipeError:
+                loop.quit()
+        return False
+
+    def schedule_emit():
+        if state["timeout_id"]:
+            GLib.source_remove(state["timeout_id"])
+        state["timeout_id"] = GLib.timeout_add(100, emit)
+
+    def on_changed(_monitor, file, other_file, event_type):
+        if state["watched_dir"] == target_dir:
+            name = file.get_basename() if file else ""
+            other_name = other_file.get_basename() if other_file else ""
+            if name == "background" or other_name == "background":
+                schedule_emit()
+                return
+            if event_type in (
+                Gio.FileMonitorEvent.DELETED,
+                Gio.FileMonitorEvent.UNMOUNTED,
+                Gio.FileMonitorEvent.MOVED_OUT,
+            ) and not target_dir.is_dir():
+                attach_monitor()
+                schedule_emit()
+            return
+
+        attach_monitor()
+        if state["watched_dir"] == target_dir or not state["watched_dir"].is_dir():
+            schedule_emit()
+
+    def attach_monitor():
+        desired = deepest_existing_dir()
+        if desired == state["watched_dir"] and state["monitor"] is not None:
+            return
+        if state["monitor"] is not None:
+            state["monitor"].cancel()
+            state["monitor"] = None
+        state["watched_dir"] = desired
+        try:
+            gfile = Gio.File.new_for_path(str(desired))
+            monitor = gfile.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            monitor.connect("changed", on_changed)
+            state["monitor"] = monitor
+        except GLib.Error:
+            state["monitor"] = None
+
+    initial = current_preview()
+    state["last_state"] = initial
+    try:
+        print(json.dumps(initial), flush=True)
+    except BrokenPipeError:
+        return
+
+    attach_monitor()
+    try:
+        loop.run()
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        if signal_source:
+            GLib.source_remove(signal_source)
+        if state["timeout_id"]:
+            GLib.source_remove(state["timeout_id"])
+        if state["monitor"] is not None:
+            state["monitor"].cancel()
 
 
 def export_background(source, destination):
@@ -196,6 +311,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["current"]:
         current = current_background()
         print(json.dumps(str(current) if current else ""))
+    elif sys.argv[1:] == ["watch"]:
+        watch_background()
     elif len(sys.argv) == 4 and sys.argv[1] == "export":
         try:
             export_background(Path(sys.argv[2]), Path(sys.argv[3]))

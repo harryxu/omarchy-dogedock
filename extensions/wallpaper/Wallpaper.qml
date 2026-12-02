@@ -11,6 +11,9 @@ QtObject {
   readonly property var icons: config.showDockIcon ? [{
     id: "wallpaper",
     iconName: "preferences-desktop-wallpaper",
+    iconComponent: wallpaperIcon,
+    wallpaperUrl: currentWallpaperPath ? Commons.Util.fileUrl(currentWallpaperPath) : "",
+    wallpaperRevision: currentWallpaperRevision,
     tooltip: qsTr("Wallpaper"),
     acceptsFiles: ready && !busy && (config.mode === "single" || !!config.directory)
   }] : []
@@ -29,11 +32,18 @@ QtObject {
   property var pendingMenuSave: null
   property string lastPath: ""
   property string error: ""
+  property string currentWallpaperPath: ""
+  property string currentWallpaperSignature: ""
+  property int currentWallpaperRevision: 0
 
   readonly property Component settingsPanel: Component {
     WallpaperSettings {
       wallpaper: root
     }
+  }
+
+  property Component wallpaperIcon: Component {
+    WallpaperIcon {}
   }
 
   property Component dockMenu: Component {
@@ -180,6 +190,27 @@ QtObject {
     menuWorker.running = true
   }
 
+  function updateCurrentWallpaper(line) {
+    var text = String(line || "").trim()
+    if (!text) return
+    try {
+      var data = JSON.parse(text)
+      if (!data || typeof data !== "object" || Array.isArray(data)) return
+      var path = localPath(data.path)
+      var signature = path && typeof data.signature === "string" ? data.signature : ""
+      if (path !== currentWallpaperPath || signature !== currentWallpaperSignature) {
+        currentWallpaperPath = path
+        currentWallpaperSignature = signature
+        currentWallpaperRevision += 1
+      }
+    } catch (error) {}
+  }
+
+  Component.onDestruction: {
+    watcherRestart.stop()
+    backgroundWatcher.running = false
+  }
+
   property Process menuWorker: Process {
     id: menuWorker
 
@@ -235,6 +266,33 @@ QtObject {
         } catch (error) {}
       }
       root.finish({ error: "apply" })
+    }
+  }
+
+  property Timer watcherRestart: Timer {
+    id: watcherRestart
+
+    interval: 5000
+    onTriggered: {
+      if (root.ready && root.config.showDockIcon && !root.backgroundWatcher.running)
+        root.backgroundWatcher.running = true
+    }
+  }
+
+  property Process backgroundWatcher: Process {
+    id: backgroundWatcher
+
+    running: root.ready && root.config.showDockIcon
+    command: ["/usr/bin/python", root.helper, "watch"]
+    stdout: SplitParser {
+      onRead: function(line) { root.updateCurrentWallpaper(line) }
+    }
+    onRunningChanged: {
+      if (running) watcherRestart.stop()
+      else if (root.ready && root.config.showDockIcon && !watcherRestart.running) watcherRestart.start()
+    }
+    onExited: {
+      if (root.ready && root.config.showDockIcon) watcherRestart.restart()
     }
   }
 }

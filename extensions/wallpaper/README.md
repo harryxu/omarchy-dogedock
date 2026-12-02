@@ -10,6 +10,6 @@ Rotation continues when you close Settings and resumes its timer after Omarchy S
 
 ## Dock icon
 
-Turn on **Show icon in Dock** in Wallpaper settings. Either mouse button opens the same menu. In single-image mode, the menu lets you choose a new image. In directory mode, you can change or open the rotation directory and choose the rotation order. Both modes let you save a copy of the current wallpaper.
+Turn on **Show icon in Dock** in Wallpaper settings. The icon previews the current system wallpaper with a corner badge, and falls back to the default wallpaper icon when no image is available. Either mouse button opens the same menu. In single-image mode, the menu lets you choose a new image. In directory mode, you can change or open the rotation directory and choose the rotation order. Both modes let you save a copy of the current wallpaper.
 
 You can also drop local images onto the icon. Single-image mode applies the first supported image. Directory rotation copies supported images into the selected directory and keeps existing files.
