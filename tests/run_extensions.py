@@ -346,7 +346,7 @@ def run(root):
     assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]
-    assert len(wallpaper_calls) == 9, wallpaper_calls
+    assert len(wallpaper_calls) == 11, wallpaper_calls
     assert all(args[:4] == ["omarchy", "theme", "bg", "set"] and len(args) == 5 for args in wallpaper_calls), wallpaper_calls
     wallpaper_paths = [Path(args[4]) for args in wallpaper_calls]
     directory = root / "Pictures # 100%"
@@ -355,11 +355,15 @@ def run(root):
         directory / "C third.png", directory / "A # first.png", directory / "B % second.PNG",
     ], wallpaper_paths
     assert wallpaper_paths[7] in (directory / "A # first.png", directory / "C third.png"), wallpaper_paths
-    assert wallpaper_paths[8] == root / "Menu # directory" / "Current.PNG", wallpaper_paths
-    assert (root / "Saved # wallpaper.PNG").read_bytes() == wallpaper_paths[8].read_bytes()
-    assert wallpaper_paths[8].read_bytes() != (root / "Duplicate" / "Current.PNG").read_bytes()
-    assert (wallpaper_paths[8].parent / "Drop # image.png").read_bytes() == (root / "Drop # image.png").read_bytes()
-    assert not (wallpaper_paths[8].parent / "0 fake.png").exists()
+    # The Dock menu's Next and Previous follow filenames and wrap around the directory.
+    expected_next = directory / ("B % second.PNG" if wallpaper_paths[7].name == "A # first.png" else "A # first.png")
+    assert wallpaper_paths[8:10] == [expected_next, wallpaper_paths[7]], wallpaper_paths
+    menu_current = wallpaper_paths[10]
+    assert menu_current == root / "Menu # directory" / "Current.PNG", wallpaper_paths
+    assert (root / "Saved # wallpaper.PNG").read_bytes() == menu_current.read_bytes()
+    assert menu_current.read_bytes() != (root / "Duplicate" / "Current.PNG").read_bytes()
+    assert (menu_current.parent / "Drop # image.png").read_bytes() == (root / "Drop # image.png").read_bytes()
+    assert not (menu_current.parent / "0 fake.png").exists()
     wallpaper = json.loads((private_config.parent / "wallpaper.json").read_text(encoding="utf-8"))
     assert wallpaper == {
         "mode": "directory", "image": str(root / "Drop # image.png"),

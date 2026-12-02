@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Switch to the previous or next wallpaper from the Wallpaper Dock menu in directory rotation mode.
+
 ## v0.5.0
 
 - Add external extensions with the plus button beside the Extensions heading. Hover over it for installation guidance.

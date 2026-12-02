@@ -28,6 +28,7 @@ ShellRoot {
   readonly property string firstImage: wallpaperDirectory + "/A # first.png"
   readonly property string secondImage: wallpaperDirectory + "/B % second.PNG"
   readonly property string thirdImage: wallpaperDirectory + "/C third.png"
+  property string menuStepStart: ""
   readonly property string menuImage: fixture + "/Menu # image.png"
   readonly property string droppedImage: fixture + "/Drop # image.png"
   readonly property string menuDirectory: fixture + "/Menu # directory"
@@ -1257,9 +1258,43 @@ ShellRoot {
       expect(wallpaper.lastPath === firstImage || wallpaper.lastPath === thirdImage, "A random tick should skip the current image")
       extensionWindow.openExtensionMenu(wallpaperSlot())
       var menu = extensionWindow.anchoredView
-      expect(menu.menuActions.map(function(action) { return action.id }).join(",") === "directory,open,filename,random,export,settings"
-        && menu.menuActions[3].checked, "Directory mode should offer both orders and mark the current one")
+      expect(menu.menuActions.map(function(action) { return action.id }).join(",") === "previous,next,directory,open,filename,random,export,settings"
+        && menu.menuActions[5].checked, "Directory mode should offer navigation and both orders, marking the current one")
       menu.activateAction("filename")
+      return true
+    }},
+    { name: "switch to the next wallpaper from the Dock menu", run: function() {
+      if (wallpaper.busy) return false
+      menuStepStart = wallpaper.lastPath
+      extensionWindow.activateExtension(wallpaperSlot())
+      var menu = extensionWindow.anchoredView
+      expect(menu.menuActions[0].enabled && menu.menuActions[1].enabled, "Previous and Next should be available for the applied directory")
+      var navigation = findNamedObject(menu, "wallpaperMenuNavigation")
+      var previousButton = findControl(navigation, "text", "Previous")
+      var nextButton = findControl(navigation, "text", "Next")
+      if (navigation) navigation.forceLayout()
+      expect(navigation && navigation.visible && previousButton && nextButton
+        && previousButton.iconText === "\uf053" && nextButton.iconText === "\uf054"
+        && previousButton.y === nextButton.y && previousButton.x < nextButton.x
+        && menu.listActions.length === menu.menuActions.length - 2,
+        "Previous and Next should share one menu row with left and right arrows")
+      nextButton.clicked()
+      expect(wallpaper.busy && !wallpaper.rotation.running && extensionWindow.anchoredView === menu,
+        "Next should pause the countdown and keep the menu open")
+      expect(!menu.menuActions[0].enabled && !menu.menuActions[1].enabled, "Navigation should wait for the current switch")
+      return true
+    }},
+    { name: "switch back to the previous wallpaper from the Dock menu", run: function() {
+      if (wallpaper.busy) return false
+      expect(wallpaper.lastPath && wallpaper.lastPath !== menuStepStart && wallpaper.rotation.running,
+        "Next should apply a different image and restart the timer")
+      extensionWindow.anchoredView.activateAction("previous")
+      return true
+    }},
+    { name: "close the menu after Dock navigation", run: function() {
+      if (wallpaper.busy) return false
+      expect(wallpaper.lastPath === menuStepStart && wallpaper.rotation.running, "Previous should return to the earlier image")
+      extensionWindow.anchoredView.dismiss()
       return true
     }},
     { name: "open the applied directory and pick a different directory from the Dock", run: function() {

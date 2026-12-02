@@ -19,6 +19,8 @@ BorderSurface {
     var settings = wallpaper.config
     var idle = !wallpaper.busy && !dialogOpen
     var actions = settings.mode === "directory" ? [
+      { id: "previous", text: qsTr("Previous wallpaper"), enabled: !dialogOpen && wallpaper.canStep },
+      { id: "next", text: qsTr("Next wallpaper"), enabled: !dialogOpen && wallpaper.canStep },
       { id: "directory", text: qsTr("Change directory…"), enabled: idle },
       { id: "open", text: qsTr("Open directory"), enabled: !dialogOpen && !wallpaper.menuBusy && !!settings.directory },
       { id: "filename", text: qsTr("By filename"), enabled: idle, checked: settings.order === "filename" },
@@ -28,13 +30,17 @@ BorderSurface {
     if (openSettings) actions.push({ id: "settings", text: qsTr("Settings"), enabled: !dialogOpen })
     return actions
   }
+  // Previous and Next share the first row; the remaining actions are listed below it.
+  readonly property bool hasNavigation: menuActions.length > 0 && menuActions[0].id === "previous"
+  readonly property var listActions: hasNavigation ? menuActions.slice(2) : menuActions
 
   radius: Style.cornerRadius
   color: Commons.Color.popups.background
   borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
   padding: Style.spacing.sm
   implicitWidth: Style.space(276) + contentLeftInset + contentRightInset
-  implicitHeight: menuActions.length * Style.spacing.popupRowHeight + contentTopInset + contentBottomInset
+  implicitHeight: ((hasNavigation ? 1 : 0) + listActions.length) * Style.spacing.popupRowHeight
+    + contentTopInset + contentBottomInset
 
   function activateAction(id) {
     var action = menuActions.find(function(entry) { return entry.id === id })
@@ -44,6 +50,9 @@ BorderSurface {
       case "directory": directoryPicker.open(); return
       case "export": currentWallpaper.running = true; return
       case "settings": openSettings(); return
+      // Keep the menu open so the user can keep browsing the directory.
+      case "previous": wallpaper.step(-1); return
+      case "next": wallpaper.step(1); return
       case "open": wallpaper.openDirectory(); break
       case "filename":
       case "random":
@@ -53,14 +62,51 @@ BorderSurface {
     dismiss()
   }
 
+  Row {
+    id: navigation
+
+    objectName: "wallpaperMenuNavigation"
+    x: menu.contentLeftInset
+    y: menu.contentTopInset
+    width: Math.max(0, menu.width - x - menu.contentRightInset)
+    height: visible ? Style.spacing.popupRowHeight : 0
+    visible: menu.hasNavigation
+    spacing: Style.spacing.xs
+
+    Repeater {
+      model: menu.hasNavigation ? menu.menuActions.slice(0, 2) : []
+
+      delegate: Button {
+        required property var modelData
+
+        readonly property bool forward: modelData.id === "next"
+
+        width: (navigation.width - navigation.spacing) / 2
+        height: navigation.height
+        text: forward ? qsTr("Next") : qsTr("Previous")
+        iconText: forward ? "\uf054" : "\uf053"
+        enabled: modelData.enabled
+        foreground: Commons.Color.popups.text
+        verticalPadding: 0
+        // Mirror Next so its arrow follows the label.
+        LayoutMirroring.enabled: forward
+        LayoutMirroring.childrenInherit: true
+        Accessible.role: Accessible.Button
+        Accessible.name: modelData.text
+        Accessible.onPressAction: if (enabled) clicked()
+        onClicked: menu.activateAction(modelData.id)
+      }
+    }
+  }
+
   ListView {
     id: rows
 
     x: menu.contentLeftInset
-    y: menu.contentTopInset
+    y: menu.contentTopInset + navigation.height
     width: Math.max(0, menu.width - x - menu.contentRightInset)
     height: Math.max(0, menu.height - y - menu.contentBottomInset)
-    model: menu.menuActions
+    model: menu.listActions
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
