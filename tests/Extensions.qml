@@ -435,7 +435,7 @@ ShellRoot {
       if (!icon) return false
       expect(creator.request.name === "Portable Editor"
         && creator.request.source === test.fixture + "/Portable # Editor 100%.AppImage"
-        && creator.request.destination.startsWith(test.fixture + "/data/applications/"),
+        && creator.request.destination.startsWith(test.fixture + "/data/applications/portable-editor-"),
         "The preview should identify the application, executable, and launcher destination")
       creator.dismiss()
       var item = dock.itemFor("portable-editor")

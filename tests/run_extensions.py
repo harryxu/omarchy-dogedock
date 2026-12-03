@@ -389,7 +389,8 @@ def run(root):
                 app.terminate()
     subprocess.run(["lua", str(TESTS / "dock_blur.lua"), str(root / "hyprland-dock-blur.lua")], timeout=5, check=True)
 
-    launcher, = (root / "data/applications").glob("dogedock-appimage-*.desktop")
+    launcher, = (root / "data/applications").glob("portable-editor-*.desktop")
+    assert re.fullmatch(r"portable-editor-[0-9a-f]{24}\.desktop", launcher.name), launcher
     entry = Gio.DesktopAppInfo.new_from_filename(str(launcher))
     assert entry.get_name() == "Portable Editor"
     assert entry.get_startup_wm_class() == "portable-editor"
@@ -414,6 +415,14 @@ def run(root):
         [*helper, "create", "101", "portable-editor", request], env=environment, timeout=5,
     )
     assert duplicate.returncode != 0 and launcher.read_bytes() == original
+
+    legacy = launcher.with_name(launcher.name.replace("portable-editor-", "dogedock-appimage-", 1))
+    launcher.rename(legacy)
+    duplicate = subprocess.run(
+        [*helper, "create", "101", "portable-editor", request], env=environment, timeout=5,
+    )
+    assert duplicate.returncode != 0 and not launcher.exists() and legacy.read_bytes() == original
+    legacy.rename(launcher)
     check_rejected_app_image_icons(root, environment, helper)
 
     # Substitute the disposable AppImage with an executable marker to verify

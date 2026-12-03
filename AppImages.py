@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
@@ -148,6 +149,13 @@ def app_image(pid):
     return None
 
 
+def launcher_prefix(name):
+    name = unicodedata.normalize("NFC", name.lower())
+    prefix = re.sub(r"[\W_]+", "-", name).strip("-")
+    # Leave room for the hash and extension in the filename.
+    return prefix.encode("utf-8")[:200].decode("utf-8", errors="ignore").rstrip("-")
+
+
 def preview(pid, app_id):
     from gi.repository import GLib
 
@@ -156,7 +164,7 @@ def preview(pid, app_id):
     source = app_image_source(process, bundle) if bundle else None
     if not source:
         raise ValueError("AppImage file unavailable")
-    name = source.stem
+    base_name = name = source.stem
     for desktop in sorted(bundle.glob("*.desktop")):
         try:
             if not desktop.is_file() or desktop.stat().st_size > 64 * 1024:
@@ -164,13 +172,21 @@ def preview(pid, app_id):
             entry = GLib.KeyFile()
             entry.load_from_file(str(desktop), GLib.KeyFileFlags.NONE)
             name = entry.get_locale_string("Desktop Entry", "Name", None).strip() or name
+            if "Name" in entry.get_keys("Desktop Entry")[0]:
+                base_name = entry.get_string("Desktop Entry", "Name")
             break
         except (GLib.Error, OSError):
             continue
 
-    # Use the original path for a stable ID even when the mount directory changes.
+    # Use the original path to distinguish same-name bundles and the base name
+    # to keep the desktop ID independent of the current language.
     digest = hashlib.sha256(os.fsencode(source)).hexdigest()[:24]
-    destination = Path(GLib.get_user_data_dir()) / "applications" / f"dogedock-appimage-{digest}.desktop"
+    directory = Path(GLib.get_user_data_dir()) / "applications"
+    legacy = directory / f"dogedock-appimage-{digest}.desktop"
+    if os.path.lexists(legacy):
+        raise FileExistsError(legacy)
+    prefix = launcher_prefix(base_name) or launcher_prefix(source.stem) or "appimage"
+    destination = directory / f"{prefix}-{digest}.desktop"
     return bundle, {
         "name": " ".join(name.split()),
         "source": str(source),

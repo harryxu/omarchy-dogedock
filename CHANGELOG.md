@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Name newly created AppImage launcher files after the app.
+
 ## v0.6.0
 
 - Select a user-installed desktop launcher in the file manager with **Show Launcher** in the app’s Dock menu.
