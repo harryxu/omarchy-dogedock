@@ -461,9 +461,18 @@ ShellRoot {
         return view.visible && view.text === Commons.I18n.t("dock.keepInDock")
       })
       expect(keep, "The launcher should make Keep in Dock available")
-      extensionWindow.closeMenu()
+      return true
+    }},
+    { name: "open the directory of the user AppImage launcher from the Dock menu", run: function() {
+      var row = findItem(extensionWindow.contentItem, function(view) {
+        return view.visible && view.objectName === "showAppLauncher"
+      })
+      if (!row) return false
+      var key = extensionWindow.menuAppKey
+      row.children.find(function(view) { return typeof view.clicked === "function" }).clicked(null)
+      expect(!extensionWindow.menuOpen, "Opening the launcher directory should close the menu")
       dock.testToplevels = []
-      expect(!dock.itemFor(item.key), "The unpinned AppImage slot should close with its window")
+      expect(!dock.itemFor(key), "The unpinned AppImage slot should close with its window")
       return true
     }},
     { name: "list app windows above actions and activate the selected window", run: function() {

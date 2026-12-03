@@ -37,7 +37,7 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
-        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImageLauncher.qml",
+        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImageLauncher.qml", "DesktopLauncher.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"
@@ -250,7 +250,7 @@ QtObject {
 
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    for command in ("gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
+    for command in ("gdbus", "gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
         (bin_dir / command).symlink_to(TESTS / "fake_command.py")
     write_json(root / "hyprland-clients.json", [
         {"address": "0xb1", "focusHistoryID": 2},
@@ -282,6 +282,15 @@ QtObject {
         "[Desktop Entry]\nType=Application\nName=Test Editor\nExec=true %F\nMimeType=text/plain;\n",
         encoding="utf-8",
     )
+    (applications / "example.FileManager.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Test File Manager\nExec=true %U\nMimeType=inode/directory;\n",
+        encoding="utf-8",
+    )
+    system_applications = root / "system-data/applications"
+    system_applications.mkdir(parents=True)
+    (system_applications / "dogedock-test-system.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=System App\nExec=true\n", encoding="utf-8",
+    )
     (root / "runtime").mkdir(mode=0o700)
     shutil.copy2(TESTS / "Extensions.qml", root / "shell.qml")
     return config, bin_dir
@@ -303,6 +312,9 @@ def run(root):
     switcher_config.mkdir(parents=True)
     (config_home / "hypr").mkdir()
     (config_home / "hypr/hyprland.lua").write_text("-- Test Hyprland settings\n", encoding="utf-8")
+    (config_home / "mimeapps.list").write_text(
+        "[Default Applications]\ninode/directory=example.FileManager.desktop;\n", encoding="utf-8",
+    )
     (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
     write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
     environment = os.environ | {
@@ -350,6 +362,12 @@ def run(root):
     icon = Path(entry.get_string("Icon"))
     assert icon.is_relative_to(root / "data/icons")
     assert icon.read_bytes() == (root / ".mount_portable editor/.DirIcon").read_bytes()
+
+    lookup = [sys.executable, str(root / "DogeDock/DesktopLauncher.py")]
+    assert not subprocess.check_output(
+        [*lookup, "dogedock-test-system"], env=environment | {"XDG_DATA_DIRS": str(root / "system-data")},
+        text=True, timeout=5,
+    ).strip()
 
     helper = [sys.executable, str(root / "DogeDock/AppImages.py")]
     request = subprocess.check_output(
@@ -429,12 +447,17 @@ def run(root):
         "directory": str(root / "Menu # directory"), "minutes": 15, "order": "filename", "showDockIcon": False,
         "showWallpaperPreview": False,
     }, wallpaper
+    reveals = [args for args in calls if args[0] == "gdbus"]
+    assert len(reveals) == 1 and reveals[0][-3] == "org.freedesktop.FileManager1.ShowItems", reveals
+    assert reveals[0][reveals[0].index("--dest") + 1] == "example.FileManager", reveals
+    assert reveals[0][-2] == repr([launcher.as_uri()]), reveals
     # Open and drop use independent processes, so their log order can vary.
     assert sorted(args for args in calls if args[0] == "gio") == [
         ["gio", "open", (root / "First # folder % ready").as_uri()],
         ["gio", "open", (root / "First # folder % ready" / "Nested # folder").as_uri()],
         ["gio", "open", (root / "First # folder % ready" / "Nested # folder" / "notes %20.txt").as_uri()],
         ["gio", "open", (root / "Pictures # 100%").as_uri()],
+        ["gio", "open", (root / "data/applications").as_uri()],
         ["gio", "open", "trash:///"],
         ["gio", "trash", "--", "file:///example/direct-empty"],
         ["gio", "trash", "--", "file:///example/keep%20spaces", "file:///example/failed"],

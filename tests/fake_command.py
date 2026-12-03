@@ -65,6 +65,9 @@ if command == "gio":
 with (root / "calls.jsonl").open("a", encoding="utf-8") as calls:
     calls.write(json.dumps([command, *args]) + "\n")
 
+if command == "gdbus":
+    sys.exit(1)
+
 if command == "gio" and args == ["trash", "--empty"]:
     count.write_text("0")
 elif command == "gio" and args[:2] == ["trash", "--"]:

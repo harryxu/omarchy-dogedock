@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Select a user-installed desktop launcher in the file manager with **Show Launcher** in the app’s Dock menu.
 - Create a launcher from a running AppImage's Dock menu, then use **Keep in Dock** to pin it.
 - Show directly launched AppImages such as Orca in the Dock with their bundled icons, even without an installed desktop entry.
 - Show the current wallpaper on a paper-roll Dock icon, or turn off the preview to use a fixed terracotta photo icon.

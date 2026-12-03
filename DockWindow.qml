@@ -223,6 +223,7 @@ PanelWindow {
   property bool settingsMenu: false
   property var forceQuitTargets: []
   property int appMenuRevision: 0
+  property string launcherUri: ""
 
   onExtensionActionsChanged: {
     Qt.callLater(checkExtensionMenu)
@@ -255,6 +256,9 @@ PanelWindow {
     var revision = window.appMenuRevision
     window.dock.forceQuit.inspect(item, function(targets) {
       if (revision === window.appMenuRevision) window.forceQuitTargets = targets
+    })
+    window.dock.inspectLauncher(item, function(uri) {
+      if (revision === window.appMenuRevision) window.launcherUri = uri
     })
   }
 
@@ -399,6 +403,7 @@ PanelWindow {
 
   function closeMenu() {
     window.appMenuRevision += 1
+    window.launcherUri = ""
     window.forceQuitTargets = []
     if (window.anchoredView) window.closeAnchoredView()
     var session = window.extensionMenuSession
@@ -1206,6 +1211,13 @@ PanelWindow {
           text: qsTr("Create Launcher…")
           onTriggered: window.dock.appImageLauncher.ask(window.screen, menu.appImage.pid, menu.item.key,
             window.dock.iconFor(menu.item))
+        }
+
+        MenuRow {
+          objectName: "showAppLauncher"
+          visible: menu.hasEntry && !!window.launcherUri
+          text: qsTr("Show Launcher")
+          onTriggered: window.dock.showLauncher(window.launcherUri)
         }
 
         Item {

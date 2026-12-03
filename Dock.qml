@@ -317,6 +317,33 @@ Item {
     if (entry && root.appLibrary) root.appLibrary.launch(entry.id, entry.name)
   }
 
+  function inspectLauncher(item, callback) {
+    var entry = root.entryFor(item)
+    if (entry) launcherLookup.createObject(root, { appId: entry.id, completed: callback })
+  }
+
+  function showLauncher(uri) {
+    if (uri) Quickshell.execDetached(["/usr/bin/python",
+      decodeURIComponent(String(Qt.resolvedUrl("DesktopLauncher.py")).slice("file://".length)), "--show", uri])
+  }
+
+  Component {
+    id: launcherLookup
+
+    Process {
+      required property string appId
+      required property var completed
+
+      command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("DesktopLauncher.py")).slice("file://".length)), appId]
+      running: true
+      stdout: StdioCollector { id: launcherOutput }
+      onExited: function(exitCode) {
+        completed(exitCode === 0 ? launcherOutput.text.trim() : "")
+        destroy()
+      }
+    }
+  }
+
   function openFiles(key, uris) {
     var entry = root.entryFor(root.itemFor(key))
     if (entry) Quickshell.execDetached(["uwsm-app", "--", "gtk-launch", "--", entry.id + ".desktop"].concat(uris))
