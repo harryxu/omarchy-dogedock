@@ -230,6 +230,12 @@ ShellRoot {
     return findItem(item, function(item) { return item[propertyName] === value && typeof item.clicked === "function" })
   }
 
+  function appImageLauncherRow() {
+    return findItem(extensionWindow.contentItem, function(view) {
+      return view.visible && view.objectName === "createAppImageLauncher"
+    })
+  }
+
   function findAction(item, accessibleName) {
     return findItem(item, function(item) {
       return item.Accessible && item.Accessible.name === accessibleName && typeof item.clicked === "function"
@@ -397,7 +403,7 @@ ShellRoot {
       ]
       return true
     }},
-    { name: "show the AppImage with its bundled icon until its last window closes", run: function() {
+    { name: "show the AppImage icon and offer to create a launcher", run: function() {
       var item = dock.itemFor("portable-editor")
       if (!item) return false
       expect(item.windows.length === 1 && !item.pinned && !dock.entryFor(item),
@@ -410,8 +416,54 @@ ShellRoot {
       })
       if (!artwork) return false
       expect(!dock.itemFor("background-helper"), "The unrelated helper should stay hidden")
+      var slot = findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key })
+      extensionWindow.openMenu(item, slot)
+      var row = appImageLauncherRow()
+      expect(row, "An unregistered AppImage should offer to create a launcher")
+      row.children.find(function(view) { return typeof view.clicked === "function" }).clicked(null)
+      return true
+    }},
+    { name: "preview the AppImage launcher and cancel without writing it", run: function() {
+      var creator = dock.appImageLauncher
+      if (!creator.request) return false
+      var dialog = findNamedObject(creator, "appImageLauncherDialog")
+      expect(dialog, "The launcher confirmation should be open")
+      var icon = findItem(dialog.contentItem, function(view) {
+        return view.status === Image.Ready && decodeURI(String(view.source)).endsWith("/.mount_portable editor/.DirIcon")
+      })
+      if (!icon) return false
+      expect(creator.request.name === "Portable Editor"
+        && creator.request.source === test.fixture + "/Portable # Editor 100%.AppImage"
+        && creator.request.destination.startsWith(test.fixture + "/data/applications/"),
+        "The preview should identify the application, executable, and launcher destination")
+      creator.dismiss()
+      var item = dock.itemFor("portable-editor")
+      extensionWindow.openMenu(item, findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key }))
+      appImageLauncherRow().triggered()
+      return true
+    }},
+    { name: "create the AppImage launcher on confirmation", run: function() {
+      if (!dock.appImageLauncher.request) return false
+      expect(!dock.entryFor(dock.itemFor("portable-editor")), "Cancelling should leave the AppImage unregistered")
+      dock.appImageLauncher.confirm()
+      return true
+    }},
+    { name: "match the running AppImage to the launcher so it can be kept in the Dock", run: function() {
+      var item = dock.items.find(function(candidate) {
+        return candidate.windows.length && candidate.windows[0].pid === 101
+      })
+      if (!item || !dock.entryFor(item)) return false
+      var slot = findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key })
+      if (!slot) return false
+      extensionWindow.openMenu(item, slot)
+      expect(!appImageLauncherRow(), "An AppImage with a launcher should no longer offer to create one")
+      var keep = findItem(extensionWindow.contentItem, function(view) {
+        return view.visible && view.text === Commons.I18n.t("dock.keepInDock")
+      })
+      expect(keep, "The launcher should make Keep in Dock available")
+      extensionWindow.closeMenu()
       dock.testToplevels = []
-      expect(!dock.itemFor("portable-editor"), "The AppImage slot should close with its window")
+      expect(!dock.itemFor(item.key), "The unpinned AppImage slot should close with its window")
       return true
     }},
     { name: "list app windows above actions and activate the selected window", run: function() {

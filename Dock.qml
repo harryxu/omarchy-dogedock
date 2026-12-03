@@ -19,6 +19,7 @@ Item {
 
   readonly property var appLibrary: shell ? shell.appLibrary : null
   property alias forceQuit: forceQuit
+  property alias appImageLauncher: appImageLauncher
   property alias extensions: extensions
   property alias settingsPanel: settingsPanel
   readonly property string position: preferences.position
@@ -196,7 +197,7 @@ Item {
     property var results: ({})
     property var requested: []
 
-    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("AppImages.py")).slice("file://".length))]
+    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("AppImages.py")).slice("file://".length)), "probe"]
       .concat(requested.map(String))
     stdout: StdioCollector { id: appImageOutput }
 
@@ -297,6 +298,15 @@ Item {
     }
     var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
     return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+  }
+
+  function launchableAppImage(item) {
+    if (!item || root.entryFor(item)) return null
+    for (var window of item.windows) {
+      var appImage = appImageProbe.results[window.pid]
+      if (appImage && appImage.source) return appImage
+    }
+    return null
   }
 
   function launch(item) {
@@ -411,6 +421,10 @@ Item {
 
     items: root.items
     pinnedKeys: root.pinnedKeys
+  }
+
+  DockAppImageLauncher {
+    id: appImageLauncher
   }
 
   function openApps() {

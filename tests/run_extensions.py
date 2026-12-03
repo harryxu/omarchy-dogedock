@@ -10,6 +10,9 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
+
+from gi.repository import Gio
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -34,7 +37,7 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
-        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py",
+        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImageLauncher.qml",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"
@@ -55,6 +58,20 @@ def prepare_fixture(root):
         process.mkdir(parents=True)
         (process / "exe").symlink_to(executable)
     (bundle / "AppRun").touch()
+    (bundle / "portable-editor.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Portable Editor\nExec=AppRun\n", encoding="utf-8",
+    )
+    image = root / "Portable # Editor 100%.AppImage"
+    image.write_bytes(b"\x7fELF\0\0\0\0AI\x02")
+    image.chmod(0o755)
+    process = root / "proc/101"
+    (process / "environ").write_bytes(b"")
+    (process / "cwd").symlink_to(root, target_is_directory=True)
+    mount = str(bundle).replace(" ", r"\040")
+    source = image.name.replace(" ", r"\040")
+    (process / "mountinfo").write_text(
+        f"286 201 0:91 / {mount} ro - fuse.AppImage {source} ro\n", encoding="utf-8",
+    )
     surfaces = plugin / "test_surfaces"
     surfaces.mkdir()
     shutil.copy2(TESTS / "DockSurface.qml", surfaces / "DockSurface.qml")
@@ -101,7 +118,7 @@ def prepare_fixture(root):
         keyboards.append({"name": label.lower().replace(" ", "-"), "rules": "", "model": "",
                           "layout": "us", "variant": "", "options": ""})
     write_json(root / "hyprland-keyboards.json", {"keyboards": keyboards})
-    for name in ("DockForceQuit.qml", "extensions/trash/TrashConfirmation.qml"):
+    for name in ("DockForceQuit.qml", "DockAppImageLauncher.qml", "extensions/trash/TrashConfirmation.qml"):
         path = plugin / name
         dialog = path.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
         dialog = re.sub(r"(?m)^ +(?:WlrLayershell\.\w+|exclusionMode):.*\n", "", dialog)
@@ -326,6 +343,36 @@ def run(root):
                 app.terminate()
     subprocess.run(["lua", str(TESTS / "dock_blur.lua"), str(root / "hyprland-dock-blur.lua")], timeout=5, check=True)
 
+    launcher, = (root / "data/applications").glob("dogedock-appimage-*.desktop")
+    entry = Gio.DesktopAppInfo.new_from_filename(str(launcher))
+    assert entry.get_name() == "Portable Editor"
+    assert entry.get_startup_wm_class() == "portable-editor"
+    icon = Path(entry.get_string("Icon"))
+    assert icon.is_relative_to(root / "data/icons")
+    assert icon.read_bytes() == (root / ".mount_portable editor/.DirIcon").read_bytes()
+
+    helper = [sys.executable, str(root / "DogeDock/AppImages.py")]
+    request = subprocess.check_output(
+        [*helper, "preview", "101", "portable-editor"], env=environment, text=True, timeout=5,
+    )
+    original = launcher.read_bytes()
+    duplicate = subprocess.run(
+        [*helper, "create", "101", "portable-editor", request], env=environment, timeout=5,
+    )
+    assert duplicate.returncode != 0 and launcher.read_bytes() == original
+
+    # Substitute the disposable AppImage with an executable marker to verify
+    # that Gio resolves the saved Exec path, including its literal percent sign.
+    marker = root / "appimage-launched"
+    (root / "Portable # Editor 100%.AppImage").write_text(
+        f"#!/usr/bin/python\nfrom pathlib import Path\nPath({str(marker)!r}).touch()\n", encoding="utf-8",
+    )
+    assert entry.launch([], None)
+    deadline = time.monotonic() + 3
+    while not marker.exists() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert marker.exists(), "The AppImage launcher should run the original path"
+
     shell = json.loads(config.read_text(encoding="utf-8"))
     assert shell["idle"] == {"lock": 300}, shell
     assert shell["dock"] == {
@@ -397,7 +444,8 @@ def run(root):
         ["gio", "trash", "--empty"],
     ], calls
     notices = {args[-2]: args[-1] for args in calls if args[0] == "notify-send"}
-    assert len(notices) == 4 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
+    assert len(notices) == 5 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
+    assert "Keep in Dock" in notices["AppImage launcher created"], notices
     assert "Some dropped files could not be added." in notices["Wallpaper"], notices
     assert notices["Folder is unavailable."].endswith("Unavailable &lt;folder&gt;"), notices
     copy_failure = notices["Could not copy some files."]
