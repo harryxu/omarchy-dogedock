@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+## v0.6.0
+
 - Select a user-installed desktop launcher in the file manager with **Show Launcher** in the app’s Dock menu.
 - Create a launcher from a running AppImage's Dock menu, then use **Keep in Dock** to pin it.
-- Show directly launched AppImages such as Orca in the Dock with their bundled icons, even without an installed desktop entry.
+- Show directly launched AppImages in the Dock even without an installed desktop entry. Display supported bundled PNG icons as size-limited thumbnails and use a generic icon when a thumbnail is unavailable.
 - Show the current wallpaper on a paper-roll Dock icon, or turn off the preview to use a fixed terracotta photo icon.
 - Switch to the previous or next wallpaper from the Wallpaper Dock menu in directory rotation mode.
+
+[Compare v0.5.0 and v0.6.0](https://github.com/harryxu/omarchy-dogedock/compare/v0.5.0...v0.6.0)
 
 ## v0.5.0
 
