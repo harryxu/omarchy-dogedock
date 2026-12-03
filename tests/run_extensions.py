@@ -262,7 +262,11 @@ QtObject {
     png = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII="
     )
-    (bundle / ".DirIcon").write_bytes(png)
+    subprocess.run([
+        "/usr/bin/magick", "-size", "512x256", "xc:none", "-fill", "#b04020",
+        "-draw", "rectangle 64,64 448,192", f"PNG32:{bundle / 'portable.png'}",
+    ], check=True, timeout=5)
+    (bundle / ".DirIcon").symlink_to("portable.png")
     for name in ("A # first.png", "B % second.PNG", "C third.png"):
         (wallpapers / name).write_bytes(png)
     (root / "Menu # image.png").write_bytes(png)
@@ -294,6 +298,36 @@ QtObject {
     (root / "runtime").mkdir(mode=0o700)
     shutil.copy2(TESTS / "Extensions.qml", root / "shell.qml")
     return config, bin_dir
+
+
+def check_rejected_app_image_icons(root, environment, helper):
+    bundle = root / ".mount_portable editor"
+    icon = bundle / ".DirIcon"
+    original = icon.read_bytes()
+    oversized = bundle / "oversized.png"
+    oversized.write_bytes(original)
+    with oversized.open("r+b") as file:
+        file.truncate(2 * 1024 * 1024 + 1)
+    subprocess.run([
+        "/usr/bin/magick", "-size", "1025x1", "xc:red", f"PNG32:{bundle / 'wide.png'}",
+    ], check=True, timeout=5)
+    (bundle / "truncated.png").write_bytes(original[:33])
+    (bundle / "vector.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>')
+    os.mkfifo(bundle / "fifo")
+    (root / "outside.png").write_bytes(original)
+
+    for target in ("oversized.png", "wide.png", "truncated.png", "vector.svg", "fifo", "../outside.png", "missing.png"):
+        icon.unlink()
+        icon.symlink_to(target)
+        data = root / "rejected-icon-data" / Path(target).name
+        env = environment | {"XDG_DATA_HOME": str(data)}
+        result = json.loads(subprocess.check_output([*helper, "probe", "101"], env=env, timeout=5))["101"]
+        assert result == {"pid": 101, "source": str(root / "Portable # Editor 100%.AppImage"), "icon": ""}, target
+        request = subprocess.check_output([*helper, "preview", "101", "portable-editor"], env=env, text=True, timeout=5)
+        subprocess.run([*helper, "create", "101", "portable-editor", request], env=env, timeout=5, check=True)
+        launcher = Gio.DesktopAppInfo.new_from_filename(json.loads(request)["destination"])
+        assert launcher.get_startup_wm_class() == "portable-editor" and not launcher.has_key("Icon"), target
+        assert not (data / "icons").exists(), target
 
 
 def run(root):
@@ -361,7 +395,9 @@ def run(root):
     assert entry.get_startup_wm_class() == "portable-editor"
     icon = Path(entry.get_string("Icon"))
     assert icon.is_relative_to(root / "data/icons")
-    assert icon.read_bytes() == (root / ".mount_portable editor/.DirIcon").read_bytes()
+    thumbnail = icon.read_bytes()
+    assert thumbnail == (root / "runtime/dogedock-appimages" / icon.name).read_bytes()
+    assert thumbnail[16:26] == bytes.fromhex("00000100 00000080 0806"), "Expected a 256×128 RGBA PNG"
 
     lookup = [sys.executable, str(root / "DogeDock/DesktopLauncher.py")]
     assert not subprocess.check_output(
@@ -378,6 +414,7 @@ def run(root):
         [*helper, "create", "101", "portable-editor", request], env=environment, timeout=5,
     )
     assert duplicate.returncode != 0 and launcher.read_bytes() == original
+    check_rejected_app_image_icons(root, environment, helper)
 
     # Substitute the disposable AppImage with an executable marker to verify
     # that Gio resolves the saved Exec path, including its literal percent sign.

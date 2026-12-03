@@ -409,8 +409,8 @@ ShellRoot {
       expect(item.windows.length === 1 && !item.pinned && !dock.entryFor(item),
         "The running AppImage should have a slot without a desktop entry")
       var icon = String(dock.iconFor(item))
-      expect(icon.endsWith("/.mount_portable%20editor/.DirIcon"),
-        "The Dock should use the AppImage's bundled icon")
+      expect(decodeURI(icon).startsWith("file://" + test.fixture + "/runtime/dogedock-appimages/")
+        && icon.endsWith(".png"), "The Dock should use a PNG thumbnail from the runtime directory")
       var artwork = findItem(extensionWindow.contentItem, function(view) {
         return view.status === Image.Ready && decodeURI(String(view.source)) === decodeURI(icon)
       })
@@ -428,8 +428,9 @@ ShellRoot {
       if (!creator.request) return false
       var dialog = findNamedObject(creator, "appImageLauncherDialog")
       expect(dialog, "The launcher confirmation should be open")
+      var source = String(dock.iconFor(dock.itemFor("portable-editor")))
       var icon = findItem(dialog.contentItem, function(view) {
-        return view.status === Image.Ready && decodeURI(String(view.source)).endsWith("/.mount_portable editor/.DirIcon")
+        return view.status === Image.Ready && String(view.source) === source
       })
       if (!icon) return false
       expect(creator.request.name === "Portable Editor"

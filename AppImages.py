@@ -1,13 +1,80 @@
 """Find running AppImages and create user launchers for them."""
 
+from functools import cache
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
+
+
+PNG_HEADER = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+ICON_BYTES = 2 * 1024 * 1024
+ICON_EDGE = 1024
+THUMBNAIL_BYTES = 512 * 1024
+THUMBNAIL_EDGE = 256
+
+
+def read_icon(path, limit, bundle=None):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as file:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            return b""
+        # Check the opened file too, in case a parent directory changed after resolve().
+        if bundle is not None and not Path(os.readlink(f"/proc/self/fd/{fd}")).is_relative_to(bundle):
+            return b""
+        return file.read(limit + 1)
+
+
+def bounded_png(content, max_bytes, max_edge):
+    if not 33 <= len(content) <= max_bytes or not content.startswith(PNG_HEADER):
+        return False
+    width = int.from_bytes(content[16:20], "big")
+    height = int.from_bytes(content[20:24], "big")
+    return 0 < width <= max_edge and 0 < height <= max_edge
+
+
+@cache
+def app_image_icon(bundle, directory):
+    """Publish a bounded thumbnail once per bundle in this helper invocation."""
+    try:
+        bundle = bundle.resolve(strict=True)
+        icon = (bundle / ".DirIcon").resolve(strict=True)
+        if not icon.is_relative_to(bundle):
+            return None
+        content = read_icon(icon, ICON_BYTES, bundle)
+        if not bounded_png(content, ICON_BYTES, ICON_EDGE):
+            return None
+
+        # Keep decoding in a bounded child and give Qt only the re-encoded PNG.
+        # A regular output file lets prlimit enforce the output cap as well.
+        with tempfile.TemporaryFile() as thumbnail:
+            subprocess.run([
+                "/usr/bin/prlimit", "--as=268435456", "--cpu=2", f"--fsize={THUMBNAIL_BYTES}", "--",
+                "/usr/bin/magick", "-limit", "thread", "1", "-limit", "map", "0", "-limit", "disk", "0",
+                "-regard-warnings", "png:-[0]", "-resize", f"{THUMBNAIL_EDGE}x{THUMBNAIL_EDGE}>",
+                "-strip", "-define", "png:exclude-chunk=all", "PNG32:-",
+            ], input=content, stdout=thumbnail, stderr=subprocess.DEVNULL, timeout=2, check=True)
+            thumbnail.seek(0)
+            content = thumbnail.read(THUMBNAIL_BYTES + 1)
+        if not bounded_png(content, THUMBNAIL_BYTES, THUMBNAIL_EDGE):
+            return None
+
+        digest = hashlib.sha256(content).hexdigest()
+        path = directory / (digest + ".png")
+        try:
+            publish(path, content)
+        except FileExistsError:
+            if read_icon(path, THUMBNAIL_BYTES) != content:
+                return None
+        return path
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return None
 
 
 def app_image_bundle(process):
@@ -70,9 +137,10 @@ def app_image(pid):
     try:
         bundle = app_image_bundle(process)
         if bundle is not None:
-            icon = bundle / ".DirIcon"
             source = app_image_source(process, bundle)
-            return {"icon": icon.as_uri() if icon.is_file() else "",
+            runtime = Path(os.environ.get("XDG_RUNTIME_DIR", ""))
+            icon = app_image_icon(bundle, runtime / "dogedock-appimages") if runtime.is_absolute() else None
+            return {"icon": icon.as_uri() if icon else "",
                     "source": str(source) if source else "", "pid": int(pid)}
     except (OSError, ValueError):
         # The process may have exited or belong to another user.
@@ -137,19 +205,9 @@ def create(bundle, details):
     # Gio checks the first word before expanding %% in arguments.
     entry.set_string(group, "Exec", '/usr/bin/env -- "' + executable + '"')
 
-    icon = bundle / ".DirIcon"
-    if icon.is_file() and icon.stat().st_size <= 8 * 1024 * 1024:
-        content = icon.read_bytes()
-        suffix = icon.resolve().suffix.lower()
-        suffix = suffix if suffix in (".png", ".svg", ".xpm") else ".png"
-        digest = hashlib.sha256(content).hexdigest()
-        icon_path = destination.parent.parent / "icons/dogedock-appimages" / (digest + suffix)
-        try:
-            publish(icon_path, content)
-        except FileExistsError:
-            if not stat.S_ISREG(icon_path.lstat().st_mode) or icon_path.read_bytes() != content:
-                raise
-        entry.set_string(group, "Icon", str(icon_path))
+    icon = app_image_icon(bundle, destination.parent.parent / "icons/dogedock-appimages")
+    if icon:
+        entry.set_string(group, "Icon", str(icon))
 
     data, _ = entry.to_data()
     publish(destination, data.encode("utf-8"))
