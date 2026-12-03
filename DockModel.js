@@ -57,14 +57,14 @@ function pinnedIds(dockConfig, defaultsConfig) {
   return ids
 }
 
-// Only app windows on regular workspaces belong in the dock. Helpers without a
-// visible desktop entry, such as the agent window, and anything parked on a
-// special workspace, such as the scratchpad, stay out of it. A minimized window
-// always belongs, entry or not, since the dock is the only way back to it.
-function isDockWindow(window) {
+// App windows on regular workspaces need a visible desktop entry or an
+// AppImage bundle. A minimized window always belongs, since the dock is the
+// only way back to it.
+function isDockWindow(window, appImages) {
   if (!window || !window.key) return false
   if (window.minimized === true) return true
-  return window.hasEntry === true && window.workspaceId >= 1
+  return window.workspaceId >= 1 && (window.hasEntry === true
+    || !!(window.appImageCandidate && appImages && appImages[window.pid]))
 }
 
 // Minimizing moves a window to this special workspace, and the dock brings it
@@ -138,9 +138,8 @@ function entryForTitle(rawTitle, entries) {
 
 // Pinned apps come first, in pin order, whether or not they run. Running apps
 // that are not pinned follow in the order their first window appeared. Each
-// window is { key, hasEntry, workspaceId, ... } where key is the desktop id of
-// the entry that claims it.
-function buildItems(pinned, windows) {
+// window's key is its desktop entry ID or a fallback from the window itself.
+function buildItems(pinned, windows, appImages) {
   var items = []
   var byKey = Object.create(null)
 
@@ -158,7 +157,7 @@ function buildItems(pinned, windows) {
 
   for (var j = 0; j < (windows || []).length; j++) {
     var window = windows[j]
-    if (isDockWindow(window)) itemFor(window.key, false).windows.push(window)
+    if (isDockWindow(window, appImages)) itemFor(window.key, false).windows.push(window)
   }
 
   return items

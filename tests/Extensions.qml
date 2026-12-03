@@ -388,6 +388,32 @@ ShellRoot {
       launcher.close()
       return true
     }},
+    { name: "track a directly launched AppImage and an unrelated helper", run: function() {
+      dock.testToplevels = [
+        { wayland: { appId: "portable-editor", title: "Portable Editor" },
+          workspace: { id: 1 }, lastIpcObject: { pid: 101 } },
+        { wayland: { appId: "background-helper", title: "Background helper" },
+          workspace: { id: 1 }, lastIpcObject: { pid: 102 } },
+      ]
+      return true
+    }},
+    { name: "show the AppImage with its bundled icon until its last window closes", run: function() {
+      var item = dock.itemFor("portable-editor")
+      if (!item) return false
+      expect(item.windows.length === 1 && !item.pinned && !dock.entryFor(item),
+        "The running AppImage should have a slot without a desktop entry")
+      var icon = String(dock.iconFor(item))
+      expect(icon.endsWith("/.mount_portable%20editor/.DirIcon"),
+        "The Dock should use the AppImage's bundled icon")
+      var artwork = findItem(extensionWindow.contentItem, function(view) {
+        return view.status === Image.Ready && decodeURI(String(view.source)) === decodeURI(icon)
+      })
+      if (!artwork) return false
+      expect(!dock.itemFor("background-helper"), "The unrelated helper should stay hidden")
+      dock.testToplevels = []
+      expect(!dock.itemFor("portable-editor"), "The AppImage slot should close with its window")
+      return true
+    }},
     { name: "list app windows above actions and activate the selected window", run: function() {
       var appId = firstWindow.appId
       dock.testToplevels = [

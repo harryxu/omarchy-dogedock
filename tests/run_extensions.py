@@ -34,7 +34,7 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
-        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml",
+        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
     dock_file = plugin / "Dock.qml"
@@ -44,6 +44,17 @@ def prepare_fixture(root):
                         "  property var manifest: null\n  property var testToplevels: []\n  signal testHyprlandEvent(var event)")
     dock = dock.replace("target: Hyprland\n    function onRawEvent", "target: root\n    function onTestHyprlandEvent")
     dock_file.write_text(dock.replace("Hyprland.toplevels.values", "root.testToplevels"), encoding="utf-8")
+    app_images = plugin / "AppImages.py"
+    app_images.write_text(app_images.read_text(encoding="utf-8").replace(
+        'Path("/proc")', f"Path({str(root / 'proc')!r})",
+    ), encoding="utf-8")
+    bundle = root / ".mount_portable editor"
+    bundle.mkdir()
+    for pid, executable in ((101, bundle / "portable-editor"), (102, root / "background-helper")):
+        process = root / "proc" / str(pid)
+        process.mkdir(parents=True)
+        (process / "exe").symlink_to(executable)
+    (bundle / "AppRun").touch()
     surfaces = plugin / "test_surfaces"
     surfaces.mkdir()
     shutil.copy2(TESTS / "DockSurface.qml", surfaces / "DockSurface.qml")
@@ -234,6 +245,7 @@ QtObject {
     png = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII="
     )
+    (bundle / ".DirIcon").write_bytes(png)
     for name in ("A # first.png", "B % second.PNG", "C third.png"):
         (wallpapers / name).write_bytes(png)
     (root / "Menu # image.png").write_bytes(png)

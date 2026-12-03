@@ -160,35 +160,84 @@ Item {
     return null
   }
 
-  // A pinned app that is not installed has nothing to launch, so it is left
-  // out until it is. Windows are matched to the desktop entry that claims them.
-  readonly property var items: {
-    var appsRevision = DesktopEntries.applications.values.length
-    var pinned = root.pinnedKeys.filter(function(id) {
-      return !!DesktopEntries.byId(id)
-    })
-
+  readonly property var trackedWindows: {
     var windows = []
     var toplevels = Hyprland.toplevels.values
     for (var i = 0; i < toplevels.length; i++) {
       var toplevel = toplevels[i].wayland
       if (!toplevel || toplevel.parent) continue
       var entry = root.entryForWindow(toplevels[i], toplevel)
-      var fallbackId = toplevel.appId || (toplevels[i].lastIpcObject || {}).initialTitle || toplevel.title || ""
+      var ipc = toplevels[i].lastIpcObject || {}
+      var fallbackId = toplevel.appId || ipc["class"] || ipc.initialClass || ipc.initialTitle || toplevel.title || ""
       if (!entry && !fallbackId) continue
       var workspace = toplevels[i].workspace
       windows.push({
         key: entry ? DockModel.normalizeId(entry.id) : fallbackId,
         hasEntry: !!entry && !entry.noDisplay,
+        appImageCandidate: !entry,
         workspaceId: workspace ? workspace.id : -1,
         minimized: !!workspace && DockModel.isMinimizedWorkspace(workspace.name),
         address: toplevels[i].address,
-        pid: Number(toplevels[i].lastIpcObject?.pid || 0),
+        pid: Number(ipc.pid || 0),
         toplevel: toplevel
       })
     }
 
-    return DockModel.orderItems(DockModel.buildItems(pinned, windows), root.order)
+    return windows
+  }
+
+  Process {
+    id: appImageProbe
+
+    readonly property string candidatePids: JSON.stringify(Array.from(new Set(root.trackedWindows
+      .filter(function(window) {
+        return window.appImageCandidate && window.pid > 0 && (window.workspaceId >= 1 || window.minimized)
+      }).map(function(window) { return window.pid }))).sort())
+    property var results: ({})
+    property var requested: []
+
+    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("AppImages.py")).slice("file://".length))]
+      .concat(requested.map(String))
+    stdout: StdioCollector { id: appImageOutput }
+
+    function probe() {
+      if (running) return
+      var pids = JSON.parse(candidatePids)
+      var current = {}
+      var pending = []
+      for (var i = 0; i < pids.length; i++) {
+        var pid = pids[i]
+        if (Object.prototype.hasOwnProperty.call(results, pid)) current[pid] = results[pid]
+        else pending.push(pid)
+      }
+      if (Object.keys(current).length !== Object.keys(results).length) results = current
+      if (!pending.length) return
+      requested = pending
+      running = true
+    }
+
+    onCandidatePidsChanged: Qt.callLater(probe)
+    Component.onCompleted: Qt.callLater(probe)
+    onExited: function(exitCode) {
+      var found = exitCode === 0 ? JSON.parse(appImageOutput.text) : {}
+      var current = Object.assign({}, results)
+      for (var i = 0; i < requested.length; i++) {
+        var pid = requested[i]
+        current[pid] = found[pid] || null
+      }
+      results = current
+      Qt.callLater(probe)
+    }
+  }
+
+  // A pinned app that is not installed has nothing to launch, so it is left
+  // out until it is.
+  readonly property var items: {
+    var appsRevision = DesktopEntries.applications.values.length
+    var pinned = root.pinnedKeys.filter(function(id) {
+      return !!DesktopEntries.byId(id)
+    })
+    return DockModel.orderItems(DockModel.buildItems(pinned, root.trackedWindows, appImageProbe.results), root.order)
   }
 
   readonly property var itemsByKey: {
@@ -240,6 +289,12 @@ Item {
 
   function iconFor(item) {
     var entry = entryFor(item)
+    if (!entry && item) {
+      for (var i = 0; i < item.windows.length; i++) {
+        var appImage = appImageProbe.results[item.windows[i].pid]
+        if (appImage && appImage.icon) return appImage.icon
+      }
+    }
     var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
     return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
   }

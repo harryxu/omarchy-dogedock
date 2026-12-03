@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Show directly launched AppImages such as Orca in the Dock with their bundled icons, even without an installed desktop entry.
 - Show the current wallpaper on a paper-roll Dock icon, or turn off the preview to use a fixed terracotta photo icon.
 - Switch to the previous or next wallpaper from the Wallpaper Dock menu in directory rotation mode.
 
