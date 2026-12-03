@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Launch an app from **Open** at the bottom of its Dock menu when it has no open windows.
 - Name newly created AppImage launcher files after the app.
 
 ## v0.6.0

@@ -1266,6 +1266,12 @@ PanelWindow {
             onTriggered: window.chooseExtensionAction(modelData.id)
           }
         }
+
+        MenuRow {
+          visible: menu.hasEntry && !menu.running
+          text: Commons.I18n.t("dock.open")
+          onTriggered: window.dock.launch(menu.item)
+        }
       }
     }
 

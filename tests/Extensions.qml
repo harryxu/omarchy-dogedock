@@ -394,6 +394,29 @@ ShellRoot {
       launcher.close()
       return true
     }},
+    { name: "open the menu for a pinned app without windows", run: function() {
+      var appId = firstWindow.appId
+      dock.setPinned(appId, true)
+      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === appId })
+      expect(slot && !slot.running, "The pinned app should have a slot without any windows")
+      extensionWindow.openMenu(dock.itemFor(appId), slot)
+      return true
+    }},
+    { name: "launch the pinned app from Open at the end of its menu", run: function() {
+      if (!extensionWindow.launcherUri) return false
+      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      var openRow = findItem(menu, function(item) {
+        return item.visible && item.text === Commons.I18n.t("dock.open") && typeof item.triggered === "function"
+      })
+      expect(openRow, "The menu should offer Open for an app without windows")
+      var rows = openRow.parent.children.filter(function(item) { return item.visible && item.height > 0 })
+      expect(rows[rows.length - 1] === openRow, "Open should follow the other actions, including Show Launcher")
+      openRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
+      expect(!extensionWindow.menuOpen && library.launched.join(",") === firstWindow.appId + ",Test Editor",
+        "Open should launch the selected desktop entry and close the menu")
+      dock.setPinned(firstWindow.appId, false)
+      return true
+    }},
     { name: "track a directly launched AppImage and an unrelated helper", run: function() {
       dock.testToplevels = [
         { wayland: { appId: "portable-editor", title: "Portable Editor" },
@@ -491,6 +514,9 @@ ShellRoot {
       expect(menu.visible && firstRow && secondRow, "The menu should show titles from both workspaces")
       var rows = firstRow.parent.children.filter(function(item) { return item.visible && typeof item.triggered === "function" })
       expect(rows[0] === firstRow && rows[1] === secondRow && rows.length > 2, "Window rows should precede app actions")
+      expect(rows.some(function(item) { return item.text === Commons.I18n.t("dock.newWindow") })
+        && !rows.some(function(item) { return item.text === Commons.I18n.t("dock.open") }),
+        "A running app should offer New Window instead of Open")
       secondWindow.title = firstWindow.title
       expect(secondRow.text === firstWindow.title, "An open menu should follow window title changes")
       secondRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
