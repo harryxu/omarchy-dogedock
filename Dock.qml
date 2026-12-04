@@ -290,14 +290,18 @@ Item {
 
   function iconFor(item) {
     var entry = entryFor(item)
-    if (!entry && item) {
+    if (entry) {
+      var icon = entry.icon || DockModel.normalizeId(entry.id)
+      return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+    }
+    if (item) {
       for (var i = 0; i < item.windows.length; i++) {
         var appImage = appImageProbe.results[item.windows[i].pid]
         if (appImage && appImage.icon) return appImage.icon
       }
     }
-    var icon = entry && entry.icon ? entry.icon : (item ? item.key : "")
-    return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
+    // Window keys identify windows. Use the generic theme icon without a thumbnail.
+    return Quickshell.iconPath("application-x-executable", true)
   }
 
   function launchableAppImage(item) {

@@ -183,6 +183,7 @@ ShellRoot {
 
     property var launched: []
     property var removed: []
+    property string lastIconRequest: ""
     readonly property var entries: [{ id: "editor", name: "Text Editor" }, { id: "browser", name: "Web Browser" }]
     signal appsChanged()
 
@@ -192,7 +193,10 @@ ShellRoot {
       }).map(function(entry) { return { entry: entry } })
     }
     function refreshIcons() {}
-    function iconSource() { return "" }
+    function iconSource(icon) {
+      lastIconRequest = String(icon || "")
+      return ""
+    }
     function entryName(entry) { return entry.name }
     function launch(id, name) { launched = [id, name] }
     function remove(id, name) { removed = [id, name] }
@@ -394,13 +398,27 @@ ShellRoot {
       launcher.close()
       return true
     }},
-    { name: "track a directly launched AppImage and an unrelated helper", run: function() {
+    { name: "track directly launched AppImages and an unrelated helper", run: function() {
       dock.testToplevels = [
         { wayland: { appId: "portable-editor", title: "Portable Editor" },
           workspace: { id: 1 }, lastIpcObject: { pid: 101 } },
         { wayland: { appId: "background-helper", title: "Background helper" },
           workspace: { id: 1 }, lastIpcObject: { pid: 102 } },
+        { wayland: { appId: "dogedock-test-no-thumbnail", title: "Portable app without an icon" },
+          workspace: { id: 1 }, lastIpcObject: { pid: 103 } },
       ]
+      return true
+    }},
+    { name: "use a fixed theme icon for an AppImage without a thumbnail", run: function() {
+      var item = dock.itemFor("dogedock-test-no-thumbnail")
+      if (!item) return false
+      expect(!dock.entryFor(item) && dock.launchableAppImage(item),
+        "An AppImage without a thumbnail should still be eligible for launcher creation")
+      library.lastIconRequest = ""
+      var icon = String(dock.iconFor(item))
+      expect(library.lastIconRequest === "", "The window key reached the app library's icon resolver")
+      expect(icon === String(Quickshell.iconPath("application-x-executable", true)),
+        "The icon should come from the fixed theme fallback")
       return true
     }},
     { name: "show the AppImage icon and offer to create a launcher", run: function() {
@@ -454,6 +472,9 @@ ShellRoot {
         return candidate.windows.length && candidate.windows[0].pid === 101
       })
       if (!item || !dock.entryFor(item)) return false
+      dock.iconFor(item)
+      expect(library.lastIconRequest === dock.entryFor(item).icon,
+        "A registered AppImage should resolve the icon declared in its desktop entry")
       var slot = findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key })
       if (!slot) return false
       extensionWindow.openMenu(item, slot)
