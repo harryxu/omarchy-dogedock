@@ -8,6 +8,7 @@ Requires DogeDock, Hyprland with Lua configuration, Python 3, and `xkbcli` from 
 
 1. Open **DogeDock Settings → Extensions** and enable **Modifier Keys**.
 2. Open **Modifier Keys** from the sidebar or use its **Settings** button under **Extensions**.
+3. If the page shows **Copy load line**, add that line after your keyboard settings and before any final `return` in the indicated `hyprland.lua` file. Save it and refresh the keyboard list. Existing Modifier Keys load lines continue to work.
 
 ## Apply or restore mappings
 
@@ -17,7 +18,7 @@ Requires DogeDock, Hyprland with Lua configuration, Python 3, and `xkbcli` from 
 
 Mapping Control, Alt, or Super changes both physical sides. Mapping Alt also replaces Right Alt's AltGr behavior on layouts that use it. The generated keymap carries over other keys and layout groups from the keyboard's XKB settings when you apply a mapping. If you use a custom per-device `kb_file`, manage that keyboard in Hyprland, whose IPC only exposes the global `kb_file`. Hyprland identifies devices by name and can renumber identical keyboards after reconnecting them.
 
-On the first save, the extension backs up `$XDG_CONFIG_HOME/hypr/hyprland.lua` and adds a `dofile` line marked `harryxu.modifier-keys`. It writes the device rules to `hypr/modifier-keys.lua` and stores keymaps and the backup in `hypr/modifier-keys/`. With `XDG_CONFIG_HOME` unset, these paths are under `~/.config`. The generated rules load with Hyprland, including before Omarchy Shell starts.
+The extension writes device rules to `$XDG_CONFIG_HOME/hypr/modifier-keys.lua` and keymaps to `$XDG_CONFIG_HOME/hypr/modifier-keys/`. With `XDG_CONFIG_HOME` unset, these paths are under `~/.config`. Hyprland loads the generated rules at startup. If a reload fails, the extension restores the previous device rules.
 
 Disabling the extension in DogeDock preserves applied mappings. To remove all of its mappings, remove the marked `dofile` line in `hyprland.lua`, run `hyprctl reload` and `hyprctl configerrors`, then remove `hypr/modifier-keys.lua` and any generated keymaps you no longer need.
 

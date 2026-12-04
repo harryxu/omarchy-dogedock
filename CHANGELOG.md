@@ -4,6 +4,23 @@
 
 - Launch an app from **Open** at the bottom of its Dock menu when it has no open windows.
 - Name newly created AppImage launcher files after the app.
+## v0.6.4
+
+- Set up Modifier Keys from its settings page with a load line you add to `hyprland.lua` once.
+
+[Compare v0.6.3 and v0.6.4](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.3...v0.6.4)
+
+## v0.6.3
+
+- Preserve concurrent edits to `hyprland.lua` when saving or rolling back Modifier Keys mappings.
+
+[Compare v0.6.2 and v0.6.3](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.2...v0.6.3)
+
+## v0.6.2
+
+- Require a desktop entry ID or declared startup class match for Force Quit.
+
+[Compare v0.6.1 and v0.6.2](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.1...v0.6.2)
 
 ## v0.6.1
 

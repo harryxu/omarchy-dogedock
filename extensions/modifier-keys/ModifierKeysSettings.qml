@@ -33,7 +33,7 @@ ColumnLayout {
     noKeyboard: "No keyboard detected. Connect a keyboard and refresh the list.",
     disconnectedDrafts: "Unsaved changes for disconnected keyboards were cleared.",
     loadError: "Could not read the keyboard settings. Refresh the list to try again.",
-    saveError: "Could not apply the mappings. Check that the selected keyboards are still connected and try again."
+    saveError: "Could not apply the mappings. Check your Hyprland configuration and refresh the keyboard list."
   })
 
   spacing: Style.spacing.lg
@@ -88,6 +88,63 @@ ColumnLayout {
     drafts = updated
     extension.error = ""
     feedback = ""
+  }
+
+  ColumnLayout {
+    Layout.fillWidth: true
+    Layout.minimumWidth: 0
+    visible: !!page.extension.setup
+    spacing: Style.spacing.sm
+
+    FieldLabel {
+      text: qsTr("Add this line after your keyboard settings in %1. Save the file, then refresh the keyboard list.")
+        .arg(page.extension.setup?.path ?? "")
+    }
+
+    BorderSurface {
+      id: loadLineBox
+
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      padding: Style.spacing.controlPaddingX
+      implicitHeight: contentTopInset + loadLine.implicitHeight + contentBottomInset
+      radius: Style.cornerRadius
+      color: Style.normalFillFor(page.foreground, Commons.Color.accent)
+      borderSpec: Border.controlSpec("normal", page.foreground, Commons.Color.accent)
+
+      TextEdit {
+        id: loadLine
+
+        x: loadLineBox.contentLeftInset
+        y: loadLineBox.contentTopInset
+        width: Math.max(0, loadLineBox.width - x - loadLineBox.contentRightInset)
+        readOnly: true
+        selectByMouse: true
+        wrapMode: TextEdit.Wrap
+        textFormat: TextEdit.PlainText
+        text: page.extension.setup?.line ?? ""
+        color: page.foreground
+        font.family: "monospace"
+        font.pixelSize: Style.font.body
+        Accessible.name: qsTr("Modifier Keys load line")
+      }
+    }
+
+    Button {
+      property bool copied: false
+
+      text: copied ? qsTr("Copied") : qsTr("Copy load line")
+      foreground: page.foreground
+      bordered: true
+      focusable: true
+      onVisibleChanged: if (!visible) copied = false
+      onClicked: {
+        loadLine.selectAll()
+        loadLine.copy()
+        loadLine.deselect()
+        copied = true
+      }
+    }
   }
 
   RowLayout {
@@ -215,7 +272,7 @@ ColumnLayout {
       selected: true
       bordered: true
       focusable: true
-      enabled: !page.busy && Object.keys(page.drafts).length > 0
+      enabled: !page.busy && !page.extension.setup && Object.keys(page.drafts).length > 0
       onClicked: page.extension.save(page.drafts)
     }
   }

@@ -10,6 +10,7 @@ ShellRoot {
 
   readonly property string fixture: Quickshell.env("DOGEDOCK_TEST_ROOT")
   readonly property int appPid: Number(Quickshell.env("DOGEDOCK_TEST_APP_PID"))
+  readonly property int titleMatchedPid: Number(Quickshell.env("DOGEDOCK_TEST_TITLE_MATCHED_PID"))
   readonly property string firstPath: fixture + "/First # extension"
   readonly property string secondPath: fixture + "/Second"
   readonly property var trash: dock.extensions.instanceFor("trash")
@@ -47,7 +48,7 @@ ShellRoot {
   }
 
   component AppWindow: QtObject {
-    readonly property string appId: "dogedock-test-text"
+    property string appId: "dogedock-test-text"
     property string title
     property int activations: 0
     property int closes: 0
@@ -57,7 +58,8 @@ ShellRoot {
   }
 
   AppWindow { id: firstWindow; title: "Notes <draft>" }
-  AppWindow { id: secondWindow; title: "Checklist" }
+  AppWindow { id: secondWindow; appId: "DogedockFixtureEditor"; title: "Checklist" }
+  AppWindow { id: titleMatchedWindow; appId: ""; title: "Test Editor" }
 
   FileView {
     id: activationScript
@@ -83,6 +85,16 @@ ShellRoot {
     path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
     watchChanges: true
     onFileChanged: reload()
+  }
+
+  FileView {
+    id: hyprlandFixtureSettings
+
+    path: Quickshell.env("XDG_CONFIG_HOME") + "/hypr/hyprland.lua"
+    atomicWrites: true
+    property bool saved: false
+
+    onSaved: saved = true
   }
 
   FileView {
@@ -571,14 +583,19 @@ ShellRoot {
       dock.testToplevels = [
         { address: "c1", wayland: firstWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.appPid } },
         { address: "c2", wayland: secondWindow, workspace: { id: 2 }, lastIpcObject: { pid: test.appPid } },
+        { address: "c3", wayland: titleMatchedWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.titleMatchedPid } },
       ]
       dock.setPinned(firstWindow.appId, true)
       var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
-      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      var item = dock.itemFor(firstWindow.appId)
+      expect(item.windows.length === 3, "Title-matched windows should still be grouped in the Dock")
+      extensionWindow.openMenu(item, slot)
       return true
     }},
     { name: "give Quit the larger target and keep Force Quit in its own button", run: function() {
       if (!extensionWindow.forceQuitTargets.length) return false
+      expect(extensionWindow.forceQuitTargets.length === 1 && extensionWindow.forceQuitTargets[0][0] === test.appPid,
+        "Force Quit should only offer the process matched by desktop entry ID and startup class")
       var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
       var forceButton = findControl(menu, "tooltipText", dock.forceQuit.label)
       var quitRow = findItem(menu, function(item) { return item.visible && item.text === Commons.I18n.t("dock.quit") && typeof item.triggered === "function" })
@@ -588,8 +605,25 @@ ShellRoot {
       expect(quitRow.width > forceButton.width && Math.abs(quitRow.width + forceButton.width - quitRow.parent.width) < 1,
         "Expected Quit to fill the remaining width. Quit: " + quitRow.width + ", Force Quit: " + forceButton.width + ", row: " + quitRow.parent.width)
       quitRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
-      expect(firstWindow.closes === 1 && secondWindow.closes === 1 && !dock.forceQuit.request,
-        "Ordinary Quit should ask both windows to close without opening the force quit confirmation")
+      expect(firstWindow.closes === 1 && secondWindow.closes === 1 && titleMatchedWindow.closes === 1 && !dock.forceQuit.request,
+        "Ordinary Quit should request a close from each grouped window")
+      return true
+    }},
+    { name: "discard force quit targets that lose their direct app match", run: function() {
+      var remembered = dock.forceQuit.remembered[test.appPid]
+      if (!remembered) return false
+      expect(!dock.forceQuit.remembered[test.titleMatchedPid], "Pinned apps should only remember eligible processes")
+      var pending = { key: firstWindow.appId, name: "Test Editor", targets: [[test.appPid, remembered.start]] }
+      var previous = dock.testToplevels
+      dock.testToplevels = [
+        { wayland: titleMatchedWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.appPid } },
+      ]
+      dock.forceQuit.ask(Quickshell.screens[0], pending)
+      expect(!dock.forceQuit.request, "A title-only match should invalidate a previously eligible target")
+      dock.testToplevels = []
+      dock.forceQuit.ask(Quickshell.screens[0], pending)
+      expect(!dock.forceQuit.request, "Closing the title-matched window should leave the old target invalid")
+      dock.testToplevels = previous
       return true
     }},
     { name: "offer force quit after the pinned app closes its windows", run: function() {
@@ -1656,7 +1690,7 @@ ShellRoot {
       findAction(findControl(content, "label", "Modifier Keys"), "Settings for Modifier Keys").clicked()
       return true
     }},
-    { name: "show each keyboard's key labels, keep drafts separate and apply the edited mapping", run: function() {
+    { name: "show each keyboard's key labels and keep drafts separate before Hyprland setup", run: function() {
       var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation || extension.keyboards.length !== 2) return false
       var content = dock.settingsPanel.contentItem
@@ -1677,7 +1711,26 @@ ShellRoot {
         "The PC keyboard should show Alt and Win in the same session")
       picker.changed("first-keyboard")
       expect(caps.value === "control", "Returning to the first keyboard should retain its draft")
-      findControl(content, "text", "Apply").clicked()
+      var copy = findControl(content, "text", "Copy load line")
+      expect(extension.setup?.path === hyprlandFixtureSettings.path && copy && copy.visible,
+        "First use should show the path and offer to copy the load line")
+      expect(!findControl(content, "text", "Apply").enabled, "Applying mappings should wait for Hyprland setup")
+      hyprlandFixtureSettings.setText(hyprlandFixtureSettings.text() + extension.setup.line + "\n")
+      return true
+    }},
+    { name: "refresh Modifier Keys after the user adds the load line", run: function() {
+      if (!hyprlandFixtureSettings.saved) return false
+      findAction(dock.settingsPanel.contentItem, "Refresh keyboards").clicked()
+      return true
+    }},
+    { name: "apply the draft after Hyprland setup", run: function() {
+      var extension = dock.extensions.instanceFor("modifier-keys")
+      if (extension.operation || extension.setup) return false
+      var content = dock.settingsPanel.contentItem
+      var apply = findControl(content, "text", "Apply")
+      var copy = findControl(content, "text", "Copy load line")
+      expect(apply.enabled && (!copy || !copy.visible), "The completed setup should unlock the current draft")
+      apply.clicked()
       return true
     }},
     { name: "reopen Modifier Keys and restore the saved mapping", run: function() {
