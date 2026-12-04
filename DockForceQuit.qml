@@ -13,7 +13,7 @@ import qs.Ui
 Item {
   id: root
 
-  required property var items
+  required property var trackedWindows
   required property var pinnedKeys
   readonly property string label: "Force Quit"
   property var remembered: Object.create(null)
@@ -23,13 +23,12 @@ Item {
 
   readonly property var owners: {
     var byPid = Object.create(null)
-    for (var item of root.items) {
-      for (var window of item.windows) {
-        var pid = window.pid
-        if (!Number.isSafeInteger(pid) || pid <= 1 || pid === Quickshell.processId) continue
-        // A shared process could take down another app's windows as well.
-        byPid[pid] = byPid[pid] === undefined || byPid[pid] === item.key ? item.key : null
-      }
+    for (var window of root.trackedWindows) {
+      var pid = window.pid
+      if (!Number.isSafeInteger(pid) || pid <= 1 || pid === Quickshell.processId) continue
+      // A process with any ambiguous window cannot be assigned to one app.
+      var key = window.forceQuitEligible ? window.key : null
+      byPid[pid] = byPid[pid] === undefined || byPid[pid] === key ? key : null
     }
     return byPid
   }
@@ -74,6 +73,13 @@ Item {
     }
   }
 
+  function isEligibleTarget(key, target) {
+    var pid = target[0]
+    if (pid in root.owners) return root.owners[pid] === key
+    var remembered = root.remembered[pid]
+    return !!remembered && remembered.key === key && remembered.start === target[1]
+  }
+
   function inspect(item, callback) {
     var candidates = Object.create(null)
     for (var pid of Object.keys(root.remembered)) {
@@ -95,14 +101,16 @@ Item {
             if (candidates[pid] && !live.has(pid) && root.remembered[pid]?.start === candidates[pid]) delete root.remembered[pid]
           }
         }
-        callback(targets)
+        callback(targets.filter(function(target) { return root.isEligibleTarget(item.key, target) }))
       }
     })
   }
 
   function ask(screen, pending) {
-    if (!screen || !pending.targets.length) return
-    root.request = pending
+    if (!screen) return
+    var targets = pending.targets.filter(function(target) { return root.isEligibleTarget(pending.key, target) })
+    if (!targets.length) return
+    root.request = { key: pending.key, name: pending.name, targets: targets }
     root.targetScreen = screen
   }
 
@@ -117,7 +125,7 @@ Item {
     if (!pending) return
     var targets = Object.create(null)
     for (var target of pending.targets) {
-      if (!(target[0] in root.owners) || root.owners[target[0]] === pending.key) targets[target[0]] = target[1]
+      if (root.isEligibleTarget(pending.key, target)) targets[target[0]] = target[1]
     }
     if (Object.keys(targets).length === 0) return
     job.createObject(root, {

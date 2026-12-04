@@ -288,7 +288,8 @@ QtObject {
     applications = root / "data/applications"
     applications.mkdir(parents=True)
     (applications / "dogedock-test-text.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=Test Editor\nExec=true %F\nMimeType=text/plain;\n",
+        "[Desktop Entry]\nType=Application\nName=Test Editor\nExec=true %F\nMimeType=text/plain;\n"
+        "StartupWMClass=DogedockFixtureEditor\n",
         encoding="utf-8",
     )
     (applications / "example.FileManager.desktop").write_text(
@@ -373,9 +374,10 @@ def run(root):
     }
     for name in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS"):
         environment.pop(name, None)
-    with subprocess.Popen(["sleep", "35"]) as app:
+    with subprocess.Popen(["sleep", "35"]) as app, subprocess.Popen(["sleep", "35"]) as title_matched_app:
         try:
             environment["DOGEDOCK_TEST_APP_PID"] = str(app.pid)
+            environment["DOGEDOCK_TEST_TITLE_MATCHED_PID"] = str(title_matched_app.pid)
             # An outdated identity must never kill a different process using that PID.
             subprocess.run([sys.executable, str(REPO / "ForceQuit.py"), "kill",
                             json.dumps({app.pid: "0"})], check=True, timeout=5)
@@ -389,9 +391,12 @@ def run(root):
             if "PASS: DogeDock extension integration" not in result.stdout:
                 raise RuntimeError("Quickshell exited before the integration assertions finished")
             assert app.wait(timeout=2) == -signal.SIGKILL, "The confirmed action must force quit the fixture app"
+            assert title_matched_app.poll() is None, "Force Quit must leave the title-matched process running"
         finally:
             if app.poll() is None:
                 app.terminate()
+            if title_matched_app.poll() is None:
+                title_matched_app.terminate()
     subprocess.run(["lua", str(TESTS / "dock_blur.lua"), str(root / "hyprland-dock-blur.lua")], timeout=5, check=True)
 
     launcher, = (root / "data/applications").glob("dogedock-appimage-*.desktop")

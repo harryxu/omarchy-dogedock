@@ -149,14 +149,20 @@ Item {
       var id = String(ids[i] || "").trim()
       if (!id) continue
       var entry = root.entryForAppId(id)
-      if (entry) return entry
+      if (entry) return {
+        entry: entry,
+        forceQuitEligible: DockModel.normalizeId(id) === DockModel.normalizeId(entry.id) || id === entry.startupClass
+      }
     }
     var titles = [ipc.initialTitle, toplevel ? toplevel.title : "", ipc.title, windowItem ? windowItem.title : ""]
     for (var j = 0; j < titles.length; j++) {
       var title = String(titles[j] || "").trim()
       if (!title) continue
       var titleEntry = DockModel.entryForTitle(title, DesktopEntries.applications.values)
-      if (titleEntry) return titleEntry.id ? (DesktopEntries.byId(titleEntry.id) || titleEntry) : titleEntry
+      if (titleEntry) return {
+        entry: titleEntry.id ? (DesktopEntries.byId(titleEntry.id) || titleEntry) : titleEntry,
+        forceQuitEligible: false
+      }
     }
     return null
   }
@@ -167,15 +173,16 @@ Item {
     for (var i = 0; i < toplevels.length; i++) {
       var toplevel = toplevels[i].wayland
       if (!toplevel || toplevel.parent) continue
-      var entry = root.entryForWindow(toplevels[i], toplevel)
+      var match = root.entryForWindow(toplevels[i], toplevel)
+      var entry = match ? match.entry : null
       var ipc = toplevels[i].lastIpcObject || {}
       var fallbackId = toplevel.appId || ipc["class"] || ipc.initialClass || ipc.initialTitle || toplevel.title || ""
-      if (!entry && !fallbackId) continue
       var workspace = toplevels[i].workspace
       windows.push({
         key: entry ? DockModel.normalizeId(entry.id) : fallbackId,
         hasEntry: !!entry && !entry.noDisplay,
-        appImageCandidate: !entry,
+        appImageCandidate: !entry && !!fallbackId,
+        forceQuitEligible: !!match && match.forceQuitEligible,
         workspaceId: workspace ? workspace.id : -1,
         minimized: !!workspace && DockModel.isMinimizedWorkspace(workspace.name),
         address: toplevels[i].address,
@@ -450,7 +457,7 @@ Item {
   DockForceQuit {
     id: forceQuit
 
-    items: root.items
+    trackedWindows: root.trackedWindows
     pinnedKeys: root.pinnedKeys
   }
 

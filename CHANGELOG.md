@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.6.2
+
+- Require a desktop entry ID or declared startup class match for Force Quit.
+
+[Compare v0.6.1 and v0.6.2](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.1...v0.6.2)
+
 ## v0.6.1
 
 - Use a fixed generic theme icon for windows without a desktop entry or an accepted AppImage thumbnail.
