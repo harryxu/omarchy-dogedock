@@ -53,7 +53,11 @@ def prepare_fixture(root):
     ), encoding="utf-8")
     bundle = root / ".mount_portable editor"
     bundle.mkdir()
-    for pid, executable in ((101, bundle / "portable-editor"), (102, root / "background-helper")):
+    no_icon_bundle = root / ".mount_no_icon"
+    no_icon_bundle.mkdir()
+    (no_icon_bundle / "AppRun").touch()
+    for pid, executable in ((101, bundle / "portable-editor"), (102, root / "background-helper"),
+                            (103, no_icon_bundle / "portable-no-icon")):
         process = root / "proc" / str(pid)
         process.mkdir(parents=True)
         (process / "exe").symlink_to(executable)
@@ -64,6 +68,7 @@ def prepare_fixture(root):
     image = root / "Portable # Editor 100%.AppImage"
     image.write_bytes(b"\x7fELF\0\0\0\0AI\x02")
     image.chmod(0o755)
+    (root / "proc/103/environ").write_bytes(os.fsencode(f"APPDIR={no_icon_bundle}\0APPIMAGE={image}\0"))
     process = root / "proc/101"
     (process / "environ").write_bytes(b"")
     (process / "cwd").symlink_to(root, target_is_directory=True)

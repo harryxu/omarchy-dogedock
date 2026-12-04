@@ -5,6 +5,12 @@
 - Launch an app from **Open** at the bottom of its Dock menu when it has no open windows.
 - Name newly created AppImage launcher files after the app.
 
+## v0.6.1
+
+- Use a fixed generic theme icon for windows without a desktop entry or an accepted AppImage thumbnail.
+
+[Compare v0.6.0 and v0.6.1](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.0...v0.6.1)
+
 ## v0.6.0
 
 - Select a user-installed desktop launcher in the file manager with **Show Launcher** in the app’s Dock menu.
