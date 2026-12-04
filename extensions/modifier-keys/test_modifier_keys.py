@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 import ctypes
 from itertools import product
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -138,6 +139,89 @@ class ModifierKeysTest(unittest.TestCase):
                 settings.save({"one": {}})
                 self.assertEqual(set(settings.read()[0]), {"two"})
                 self.assertEqual(len(list(settings.keymaps.glob("*.xkb"))), 1)
+
+    @contextmanager
+    def first_save(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = modifier.Settings(Path(directory))
+            settings.directory.mkdir()
+            original = b"-- User settings\n"
+            settings.main.write_bytes(original)
+            with (patch.object(modifier, "compositor_devices", return_value={"keyboards": [keyboard("one")]}),
+                  patch.object(modifier, "physical_devices", return_value={"one": {"label": "Board 1"}}),
+                  patch.object(settings, "base_file", return_value=None),
+                  patch.object(modifier, "hypr", return_value=""),
+                  patch.object(settings, "reload") as reload_config):
+                yield settings, original, reload_config
+
+    def test_preserve_an_edit_made_during_backup(self):
+        with self.first_save() as (settings, original, _):
+            edited = original + b"-- Saved by the editor\n"
+            open_temporary = tempfile.NamedTemporaryFile
+
+            def open_backup(**kwargs):
+                if kwargs["prefix"] == "hyprland.lua.backup-":
+                    settings.main.write_bytes(edited)
+                return open_temporary(**kwargs)
+
+            with patch.object(modifier.tempfile, "NamedTemporaryFile", side_effect=open_backup):
+                with self.assertRaisesRegex(RuntimeError, "configuration changed"):
+                    settings.save({"one": {"caps": "control"}})
+            self.assertEqual(settings.main.read_bytes(), edited)
+            self.assertEqual(settings.read()[0], {})
+
+    def test_preserve_edits_that_race_with_append(self):
+        for replace_file in (False, True):
+            with self.subTest(replace_file=replace_file), self.first_save() as (settings, original, _):
+                edited = original + b"-- Saved just before the append\n"
+                write = os.write
+
+                def edit_before_write(fd, data):
+                    if bytes(data).startswith(b"\ndofile("):
+                        if replace_file:
+                            replacement = settings.main.with_suffix(".new")
+                            replacement.write_bytes(edited)
+                            replacement.replace(settings.main)
+                        else:
+                            settings.main.write_bytes(edited)
+                    return write(fd, data)
+
+                with patch.object(modifier.os, "write", side_effect=edit_before_write):
+                    with self.assertRaisesRegex(RuntimeError, "configuration changed"):
+                        settings.save({"one": {"caps": "control"}})
+                main = settings.main.read_bytes()
+                if replace_file:
+                    self.assertEqual(main, edited)
+                else:
+                    self.assertTrue(main.startswith(edited))
+                    self.assertIn(modifier.INCLUDE_MARKER, main)
+                self.assertEqual(settings.read()[0], {})
+
+    def test_refuse_an_include_that_would_make_the_main_invalid_lua(self):
+        with self.first_save() as (settings, _, reload_config):
+            original = b"return 42\n"
+            settings.main.write_bytes(original)
+            with self.assertRaises(RuntimeError):
+                settings.save({"one": {"caps": "control"}})
+            self.assertEqual(settings.main.read_bytes(), original)
+            self.assertEqual(settings.read()[0], {})
+            reload_config.assert_not_called()
+
+    def test_failed_first_reload_preserves_the_edited_main_and_a_valid_include(self):
+        with self.first_save() as (settings, _, reload_config):
+            def fail_with_edit(_baseline):
+                if reload_config.call_count > 1:
+                    return
+                with settings.main.open("ab") as main:
+                    main.write(b"-- Saved during reload\n")
+                raise RuntimeError("reload failed")
+
+            reload_config.side_effect = fail_with_edit
+            with self.assertRaisesRegex(RuntimeError, "reload failed"):
+                settings.save({"one": {"caps": "control"}})
+            self.assertIn(modifier.INCLUDE_MARKER, settings.main.read_bytes())
+            self.assertTrue(settings.main.read_bytes().endswith(b"-- Saved during reload\n"))
+            self.assertEqual(settings.module.read_bytes(), settings.render({}))
 
 
 if __name__ == "__main__":

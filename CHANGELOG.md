@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.6.3
+
+- Preserve concurrent edits to `hyprland.lua` when saving or rolling back Modifier Keys mappings.
+
+[Compare v0.6.2 and v0.6.3](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.2...v0.6.3)
+
 ## v0.6.2
 
 - Require a desktop entry ID or declared startup class match for Force Quit.

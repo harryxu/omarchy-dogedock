@@ -4,7 +4,7 @@ Modifier Keys adds a settings page to DogeDock. Select a physical keyboard and a
 
 ## Add to DogeDock
 
-Requires DogeDock, Hyprland with Lua configuration, Python 3, and `xkbcli` from `libxkbcommon`.
+Requires DogeDock, Hyprland with Lua configuration, Python 3, Lua's `luac`, and `xkbcli` from `libxkbcommon`.
 
 1. Open **DogeDock Settings → Extensions** and enable **Modifier Keys**.
 2. Open **Modifier Keys** from the sidebar or use its **Settings** button under **Extensions**.
@@ -17,7 +17,7 @@ Requires DogeDock, Hyprland with Lua configuration, Python 3, and `xkbcli` from 
 
 Mapping Control, Alt, or Super changes both physical sides. Mapping Alt also replaces Right Alt's AltGr behavior on layouts that use it. The generated keymap carries over other keys and layout groups from the keyboard's XKB settings when you apply a mapping. If you use a custom per-device `kb_file`, manage that keyboard in Hyprland, whose IPC only exposes the global `kb_file`. Hyprland identifies devices by name and can renumber identical keyboards after reconnecting them.
 
-On the first save, the extension backs up `$XDG_CONFIG_HOME/hypr/hyprland.lua` and adds a `dofile` line marked `harryxu.modifier-keys`. It writes the device rules to `hypr/modifier-keys.lua` and stores keymaps and the backup in `hypr/modifier-keys/`. With `XDG_CONFIG_HOME` unset, these paths are under `~/.config`. The generated rules load with Hyprland, including before Omarchy Shell starts.
+On the first save, the extension backs up `$XDG_CONFIG_HOME/hypr/hyprland.lua` and appends a `dofile` line marked `harryxu.modifier-keys`. It writes the device rules to `hypr/modifier-keys.lua` and stores keymaps and the backup in `hypr/modifier-keys/`. If a reload fails, the extension restores the previous device rules. An include added during a failed first save points to an empty module. With `XDG_CONFIG_HOME` unset, these paths are under `~/.config`. The generated rules load with Hyprland, including before Omarchy Shell starts.
 
 Disabling the extension in DogeDock preserves applied mappings. To remove all of its mappings, remove the marked `dofile` line in `hyprland.lua`, run `hyprctl reload` and `hyprctl configerrors`, then remove `hypr/modifier-keys.lua` and any generated keymaps you no longer need.
 

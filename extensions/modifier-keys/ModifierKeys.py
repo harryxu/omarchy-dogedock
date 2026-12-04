@@ -243,6 +243,30 @@ class Settings:
         if errors and errors != baseline:
             raise RuntimeError(errors)
 
+    def append_include(self, old_main, include):
+        addition = b"\n" + include + b"\n"
+        expected = old_main + addition
+        syntax = subprocess.run(["luac", "-p", "-"], input=expected, capture_output=True, timeout=5)
+        if syntax.returncode:
+            raise RuntimeError(syntax.stderr.decode(errors="replace").strip() or "Invalid Hyprland Lua configuration")
+
+        with tempfile.NamedTemporaryFile(dir=self.keymaps, prefix="hyprland.lua.backup-", delete=False) as backup:
+            backup.write(old_main)
+            backup.flush()
+            os.fsync(backup.fileno())
+
+        # An editor may ignore our lock. Append to the open inode without
+        # replacing the user's file, even if it changes after the snapshot check.
+        with os.fdopen(os.open(self.main, os.O_RDWR | os.O_APPEND), "r+b", buffering=0) as main:
+            fd = main.fileno()
+            if main.read() != old_main or not os.path.samestat(os.fstat(fd), self.main.stat()):
+                raise RuntimeError("Hyprland configuration changed while saving")
+            if os.write(fd, addition) != len(addition):
+                raise OSError("Could not append the full Modifier Keys include to Hyprland configuration")
+            os.fsync(fd)
+            if self.main.read_bytes() != expected:
+                raise RuntimeError("Hyprland configuration changed while saving")
+
     def save(self, changes):
         self.keymaps.mkdir(exist_ok=True)
         with (self.keymaps / ".lock").open("a") as lock:
@@ -258,8 +282,7 @@ class Settings:
                 raise ValueError(f"Keyboard is no longer connected: {name}")
             validate_mapping(overrides)
 
-        main = self.main.resolve(strict=True)
-        old_main = main.read_bytes()
+        old_main = self.main.read_bytes()
         state = previous.copy()
         base_file = self.base_file()
         for name, overrides in changes.items():
@@ -279,25 +302,19 @@ class Settings:
             return
 
         baseline = hypr("configerrors")
-        new_main = old_main + b"\n" + include + b"\n"
-        backup = None
+        rollback_module = old_module if old_module is not None else self.render({})
+        if needs_include:
+            # A newly appended include can safely remain after a failed save.
+            if old_module is None:
+                atomic_write(self.module, rollback_module)
+            self.append_include(old_main, include)
         try:
             atomic_write(self.module, new_module)
-            if needs_include:
-                if main.read_bytes() != old_main:
-                    raise RuntimeError("Hyprland configuration changed while saving")
-                with tempfile.NamedTemporaryFile(dir=self.keymaps, prefix="hyprland.lua.backup-", delete=False) as stream:
-                    stream.write(old_main)
-                    backup = Path(stream.name)
-                atomic_write(main, new_main)
             self.reload(baseline)
+            if state and include not in self.main.read_bytes().splitlines():
+                raise RuntimeError("Hyprland configuration changed while saving")
         except (OSError, RuntimeError, subprocess.SubprocessError):
-            if backup and main.read_bytes() == new_main:
-                atomic_write(main, old_main)
-            if old_module is None:
-                self.module.unlink(missing_ok=True)
-            else:
-                atomic_write(self.module, old_module)
+            atomic_write(self.module, rollback_module)
             self.reload(baseline)
             raise
 
