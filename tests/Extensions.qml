@@ -88,6 +88,16 @@ ShellRoot {
   }
 
   FileView {
+    id: hyprlandFixtureSettings
+
+    path: Quickshell.env("XDG_CONFIG_HOME") + "/hypr/hyprland.lua"
+    atomicWrites: true
+    property bool saved: false
+
+    onSaved: saved = true
+  }
+
+  FileView {
     id: installedPlugins
     path: test.fixture + "/installed-plugins.json"
     blockWrites: true
@@ -1654,7 +1664,7 @@ ShellRoot {
       findAction(findControl(content, "label", "Modifier Keys"), "Settings for Modifier Keys").clicked()
       return true
     }},
-    { name: "show each keyboard's key labels, keep drafts separate and apply the edited mapping", run: function() {
+    { name: "show each keyboard's key labels and keep drafts separate before Hyprland setup", run: function() {
       var extension = dock.extensions.instanceFor("modifier-keys")
       if (extension.operation || extension.keyboards.length !== 2) return false
       var content = dock.settingsPanel.contentItem
@@ -1675,7 +1685,26 @@ ShellRoot {
         "The PC keyboard should show Alt and Win in the same session")
       picker.changed("first-keyboard")
       expect(caps.value === "control", "Returning to the first keyboard should retain its draft")
-      findControl(content, "text", "Apply").clicked()
+      var copy = findControl(content, "text", "Copy load line")
+      expect(extension.setup?.path === hyprlandFixtureSettings.path && copy && copy.visible,
+        "First use should show the path and offer to copy the load line")
+      expect(!findControl(content, "text", "Apply").enabled, "Applying mappings should wait for Hyprland setup")
+      hyprlandFixtureSettings.setText(hyprlandFixtureSettings.text() + extension.setup.line + "\n")
+      return true
+    }},
+    { name: "refresh Modifier Keys after the user adds the load line", run: function() {
+      if (!hyprlandFixtureSettings.saved) return false
+      findAction(dock.settingsPanel.contentItem, "Refresh keyboards").clicked()
+      return true
+    }},
+    { name: "apply the draft after Hyprland setup", run: function() {
+      var extension = dock.extensions.instanceFor("modifier-keys")
+      if (extension.operation || extension.setup) return false
+      var content = dock.settingsPanel.contentItem
+      var apply = findControl(content, "text", "Apply")
+      var copy = findControl(content, "text", "Copy load line")
+      expect(apply.enabled && (!copy || !copy.visible), "The completed setup should unlock the current draft")
+      apply.clicked()
       return true
     }},
     { name: "reopen Modifier Keys and restore the saved mapping", run: function() {

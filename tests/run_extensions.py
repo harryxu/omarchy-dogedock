@@ -467,6 +467,8 @@ def run(root):
     assert (switcher_config / "super-switcher-modifiers").read_text() == "super alt\n"
     assert not (switcher_config / "super-switcher-border-width").exists()
     assert (config_home / "hypr/modifier-keys.lua").read_text() == "-- harryxu.modifier-keys {}\n"
+    original, load_line = (config_home / "hypr/hyprland.lua").read_text().splitlines()
+    assert original == "-- Test Hyprland settings" and load_line.endswith(" -- harryxu.modifier-keys")
     assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]

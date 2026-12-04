@@ -11,6 +11,7 @@ QtObject {
   readonly property string helper: decodeURIComponent(String(Qt.resolvedUrl("ModifierKeys.py")).slice("file://".length))
 
   property var keyboards: []
+  property var setup: null
   property string operation: ""
   property string error: ""
   property var pendingChanges: null
@@ -23,7 +24,7 @@ QtObject {
   }
 
   function save(changes) {
-    if (!operation && Object.keys(changes).length) run("save", changes)
+    if (!operation && !setup && Object.keys(changes).length) run("save", changes)
   }
 
   function run(action, changes) {
@@ -53,6 +54,7 @@ QtObject {
       try {
         var result = JSON.parse(output.text)
         keyboards = result.keyboards
+        setup = result.setup
         loaded()
         return
       } catch (exception) {

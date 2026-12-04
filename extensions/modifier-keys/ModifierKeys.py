@@ -29,7 +29,7 @@ FUNCTIONS = {
 KEY = re.compile(r"^\tkey <([^>]+)>[ \t]+\{(.*?)\};", re.MULTILINE | re.DOTALL)
 MODMAP = re.compile(r"^\tmodifier_map (\w+) \{ ([^}]+) \};", re.MULTILINE)
 STATE_HEADER = b"-- harryxu.modifier-keys "
-INCLUDE_MARKER = b" -- harryxu.modifier-keys"
+INCLUDE_MARKER = " -- harryxu.modifier-keys"
 
 
 def command(*args, stdin=None):
@@ -223,7 +223,18 @@ class Settings:
                 "defaults": cache[signature],
                 "overrides": state.get(name, {}).get("overrides", {}),
             })
-        return {"keyboards": rows}
+        return {"keyboards": rows, "setup": self.include_setup()}
+
+    def include_setup(self):
+        path = lua_string(str(self.module))
+        legacy = f"dofile({path})"
+        include = (f'do local path = {path} local file = io.open(path, "r") '
+                   'if file then file:close() dofile(path) end end')
+        accepted = {line + suffix for line in (legacy, include) for suffix in ("", INCLUDE_MARKER)}
+        with suppress(FileNotFoundError):
+            if any(line.strip() in accepted for line in self.main.read_text(errors="replace").splitlines()):
+                return None
+        return {"path": str(self.main), "line": include + INCLUDE_MARKER}
 
     def base_file(self):
         path = json.loads(hypr("-j", "getoption", "input:kb_file"))["str"]
@@ -243,31 +254,10 @@ class Settings:
         if errors and errors != baseline:
             raise RuntimeError(errors)
 
-    def append_include(self, old_main, include):
-        addition = b"\n" + include + b"\n"
-        expected = old_main + addition
-        syntax = subprocess.run(["luac", "-p", "-"], input=expected, capture_output=True, timeout=5)
-        if syntax.returncode:
-            raise RuntimeError(syntax.stderr.decode(errors="replace").strip() or "Invalid Hyprland Lua configuration")
-
-        with tempfile.NamedTemporaryFile(dir=self.keymaps, prefix="hyprland.lua.backup-", delete=False) as backup:
-            backup.write(old_main)
-            backup.flush()
-            os.fsync(backup.fileno())
-
-        # An editor may ignore our lock. Append to the open inode without
-        # replacing the user's file, even if it changes after the snapshot check.
-        with os.fdopen(os.open(self.main, os.O_RDWR | os.O_APPEND), "r+b", buffering=0) as main:
-            fd = main.fileno()
-            if main.read() != old_main or not os.path.samestat(os.fstat(fd), self.main.stat()):
-                raise RuntimeError("Hyprland configuration changed while saving")
-            if os.write(fd, addition) != len(addition):
-                raise OSError("Could not append the full Modifier Keys include to Hyprland configuration")
-            os.fsync(fd)
-            if self.main.read_bytes() != expected:
-                raise RuntimeError("Hyprland configuration changed while saving")
-
     def save(self, changes):
+        setup = self.include_setup()
+        if setup:
+            raise RuntimeError(f"Add the following line to {setup['path']} before applying mappings.\n{setup['line']}")
         self.keymaps.mkdir(exist_ok=True)
         with (self.keymaps / ".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -282,7 +272,6 @@ class Settings:
                 raise ValueError(f"Keyboard is no longer connected: {name}")
             validate_mapping(overrides)
 
-        old_main = self.main.read_bytes()
         state = previous.copy()
         base_file = self.base_file()
         for name, overrides in changes.items():
@@ -296,23 +285,16 @@ class Settings:
             state[name] = {"overrides": overrides, "keymap": filename}
 
         new_module = self.render(state)
-        include = f"dofile({lua_string(str(self.module))})".encode() + INCLUDE_MARKER
-        needs_include = bool(state) and include not in old_main.splitlines()
-        if (old_module == new_module and not needs_include) or (not state and old_module is None):
+        if old_module == new_module or (not state and old_module is None):
             return
 
         baseline = hypr("configerrors")
         rollback_module = old_module if old_module is not None else self.render({})
-        if needs_include:
-            # A newly appended include can safely remain after a failed save.
-            if old_module is None:
-                atomic_write(self.module, rollback_module)
-            self.append_include(old_main, include)
         try:
             atomic_write(self.module, new_module)
             self.reload(baseline)
-            if state and include not in self.main.read_bytes().splitlines():
-                raise RuntimeError("Hyprland configuration changed while saving")
+            if state and self.include_setup():
+                raise RuntimeError("The Modifier Keys load line was removed while saving")
         except (OSError, RuntimeError, subprocess.SubprocessError):
             atomic_write(self.module, rollback_module)
             self.reload(baseline)
