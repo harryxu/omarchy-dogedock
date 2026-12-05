@@ -63,8 +63,11 @@ QtObject {
       required property string path
       required property bool directory
 
-      command: directory ? ["bash", "-c", '[[ -d "$1" ]] || exit 66; exec gio open "$2"',
-        "dogedock-folder", path, Util.fileUrl(path)] : ["gio", "open", Util.fileUrl(path)]
+      // GIO may leave the launched app using its standard streams after it exits.
+      // Keep those streams open independently of Quickshell's Process.
+      command: ["bash", "-c", 'if [[ "$3" == directory && ! -d "$1" ]]; then exit 66; fi; '
+        + 'exec gio open "$2" </dev/null >/dev/null 2>&1',
+        "dogedock-folder", path, Util.fileUrl(path), directory ? "directory" : "file"]
       running: true
 
       onExited: function(exitCode, exitStatus) {

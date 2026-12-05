@@ -59,6 +59,10 @@ if command == "gio":
     fixture_file = len(args) == 2 and args[0] == "open" and args[1].startswith("file:///") and (
         Path(unquote(urlsplit(args[1]).path)).is_relative_to(root)
     )
+    if fixture_file and Path(unquote(urlsplit(args[1]).path)).is_relative_to(root / "First # folder % ready"):
+        assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1, 2)), (
+            "The file manager must not inherit the Dock opener's pipes"
+        )
     if not fixture_file and args not in (["open", "trash:///"], ["trash", "--empty"]) and args[:2] != ["trash", "--"]:
         sys.exit(f"Unexpected gio command: {args}")
 
