@@ -90,11 +90,11 @@ def prepare_fixture(root):
         "", dock_window,
     )
     dock_window = re.sub(
-        r"(?ms)^  (?:anchors|mask: Region|ScreenMoveRemap|HyprlandFocusGrab) \{.*?^  \}|^    margins \{.*?^    \}",
+        r"(?ms)^  (?:anchors|mask: Region|HyprlandFocusGrab) \{.*?^  \}|^    margins \{.*?^    \}",
         "", dock_window,
     )
     dock_window, shown_count = re.subn(
-        r"(?m)^  readonly property bool shown: .+$", "  readonly property bool shown: !!dock", dock_window,
+        r"(?m)^  readonly property bool shown: .+$", "  readonly property bool shown: present", dock_window,
     )
     assert shown_count == 1, "Update the Dock visibility fixture"
     (plugin / "DockWindow.qml").write_text(dock_window, encoding="utf-8")
@@ -371,6 +371,7 @@ def run(root):
         "DOGEDOCK_TEST_EXTENSIONS": json.dumps(["trash", external_entry(root), str(root / "Invalid settings")]),
         "XDG_CONFIG_HOME": str(config_home),
         "XDG_RUNTIME_DIR": str(root / "runtime"),
+        "XDG_STATE_HOME": str(root / "home/.local/state"),
     }
     for name in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS"):
         environment.pop(name, None)
@@ -449,8 +450,12 @@ def run(root):
 
     shell = json.loads(config.read_text(encoding="utf-8"))
     assert shell["idle"] == {"lock": 300}, shell
+    supports_visibility = subprocess.run(
+        ["omarchy-dock", "visibility"], env=environment, timeout=5, capture_output=True,
+    ).returncode == 0
+    visibility_setting = {"visibility": "hidden"} if supports_visibility else {"autohide": True}
     assert shell["dock"] == {
-        "position": "right", "autohide": True, "pinned": ["__proto__", "example"],
+        "position": "right", **visibility_setting, "pinned": ["__proto__", "example"],
         "sizeLevel": 5, "extensions": ["folders"],
     }, shell
     settings = json.loads(private_config.read_text(encoding="utf-8"))

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "harryxu.dogedock",
   "name": "DogeDock",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "author": "harryxu",
   "license": "MIT",
   "description": "App dock for every workspace layout",

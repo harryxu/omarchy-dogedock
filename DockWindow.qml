@@ -44,10 +44,12 @@ PanelWindow {
     }
     return mode
   }
-  readonly property bool shown: !!dock && !!workspace && fullscreenMode < fullscreenModeThreshold
+  readonly property bool present: !!dock && dock.visibility !== "off"
+  readonly property bool shown: present && !!workspace && fullscreenMode < fullscreenModeThreshold
   // With auto-hide on, the dock waits off screen until the pointer reaches its
   // edge, and stays while the pointer, a menu, or a drag still needs it.
-  readonly property bool autohide: !!dock && dock.autohide
+  readonly property bool autohide: present && (dock.visibility === "hidden"
+    || (dock.visibility === "first-app" && !!workspace && workspace.toplevels.values.length > 0))
   property bool revealed: false
   readonly property bool actionMenuOpen: menuItem !== null || settingsMenu || menuExtensionKey.length > 0
   readonly property bool menuOpen: actionMenuOpen || !!anchoredView
@@ -435,7 +437,7 @@ PanelWindow {
     return Math.max(window.gap, Math.min(window.height - popup.height - window.gap, center - popup.height / 2))
   }
 
-  visible: window.surfacesReady && !remapGuard.remapping
+  visible: window.surfacesReady && window.present
   color: "transparent"
   WlrLayershell.namespace: window.layerNamespace
   WlrLayershell.layer: WlrLayer.Top
@@ -587,11 +589,6 @@ PanelWindow {
         else hideTimer.restart()
       }
     }
-  }
-
-  ScreenMoveRemap {
-    id: remapGuard
-    window: window
   }
 
   HyprlandFocusGrab {
@@ -1182,9 +1179,9 @@ PanelWindow {
 
         MenuRow {
           visible: window.settingsMenu
-          text: Commons.I18n.t("dock.autoHide")
-          checked: window.autohide
-          onTriggered: window.dock.setAutohide(!window.autohide)
+          text: Commons.I18n.t("dock.autoHide", qsTr("Auto-hide Dock"))
+          checked: window.dock?.autohide ?? false
+          onTriggered: window.dock.setAutohide(!window.dock.autohide)
         }
 
         MenuRow {

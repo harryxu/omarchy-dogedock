@@ -18,7 +18,9 @@ Scope {
     ? (privateConfig.extensions === undefined ? defaultExtensions : privateConfig.extensions) : undefined
   readonly property var pinnedIds: pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
-  readonly property bool autohide: dockConfig.autohide === true
+  readonly property string visibility: ["always", "first-app", "hidden", "off"].includes(dockConfig.visibility)
+    ? dockConfig.visibility : (dockConfig.autohide === true ? "hidden" : "always")
+  readonly property bool autohide: visibility === "hidden" || visibility === "first-app"
   readonly property int sizeLevel: requestedSizeLevel || savedSizeLevel
   readonly property string cornerStyle: privateConfig?.cornerStyle === "square" ? "square" : "rounded"
   readonly property string backgroundStyle: DockModel.normalizeBackgroundStyle(privateConfig?.backgroundStyle)
@@ -40,7 +42,13 @@ Scope {
   }
 
   function setAutohide(enabled) {
-    dockPreferenceWriter.enqueue(["omarchy-dock", "autohide", enabled ? "on" : "off"])
+    // Omarchy 4.6 replaced autohide with visibility. Probe the read command
+    // before choosing a writer so a failed write never triggers a second one.
+    var script = 'if omarchy-dock visibility >/dev/null 2>&1; then\n'
+      + '  exec omarchy-dock visibility "$1"\n'
+      + 'fi\n'
+      + 'exec omarchy-dock autohide "$2"'
+    dockPreferenceWriter.enqueue(["bash", "-c", script, "dogedock-visibility", enabled ? "hidden" : "always", enabled ? "on" : "off"])
   }
 
   function setPinnedIds(pins) {

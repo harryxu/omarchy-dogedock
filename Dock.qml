@@ -24,6 +24,7 @@ Item {
   property alias settingsPanel: settingsPanel
   readonly property string position: preferences.position
   readonly property bool vertical: DockModel.isVertical(position)
+  readonly property string visibility: preferences.visibility
   readonly property bool autohide: preferences.autohide
   readonly property int maxSizeLevel: DockModel.MAX_SIZE_LEVEL
   readonly property int sizeLevel: preferences.sizeLevel

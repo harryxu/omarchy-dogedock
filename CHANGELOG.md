@@ -2,8 +2,14 @@
 
 ## Unreleased
 
+## v0.6.5
+
 - Launch an app from **Open** at the bottom of its Dock menu when it has no open windows.
 - Name newly created AppImage launcher files after the app.
+- Restore Dock loading and edge reveal on Omarchy 4.6 and support its Dock visibility settings.
+
+[Compare v0.6.4 and v0.6.5](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.4...v0.6.5)
+
 ## v0.6.4
 
 - Set up Modifier Keys from its settings page with a load line you add to `hyprland.lua` once.
