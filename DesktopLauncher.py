@@ -29,15 +29,19 @@ def show_launcher(uri):
     if manager:
         executable = manager.get_executable()
         app_name = (manager.get_id() or "").removesuffix(".desktop")
-        if app_name == "org.kde.dolphin" and Path(executable).name == "dolphin":
+        command = []
+        if app_name == "folio" and Path(executable).name == "folio":
+            try:
+                os.execvp(executable, [executable, uri])
+            except OSError:
+                pass
+        elif app_name == "org.kde.dolphin" and Path(executable).name == "dolphin":
             command = [executable, "--select", uri]
         elif Gio.dbus_is_name(app_name):
             # The shared FileManager1 name may belong to a different app.
             command = ["gdbus", "call", "--session", "--timeout", "5", "--dest", app_name,
                        "--object-path", "/org/freedesktop/FileManager1",
                        "--method", "org.freedesktop.FileManager1.ShowItems", repr([uri]), "''"]
-        else:
-            command = []
         if command:
             try:
                 if subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:

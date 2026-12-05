@@ -306,6 +306,38 @@ QtObject {
     return config, bin_dir
 
 
+def check_folio_launcher_reveal(root, lookup, launcher):
+    folio_root = root / "folio-reveal"
+    config_home = folio_root / "config"
+    data_home = folio_root / "data"
+    bin_dir = folio_root / "bin"
+    applications = data_home / "applications"
+    for directory in (config_home, applications, bin_dir):
+        directory.mkdir(parents=True)
+    (config_home / "mimeapps.list").write_text(
+        "[Default Applications]\ninode/directory=folio.desktop;\n", encoding="utf-8",
+    )
+    (applications / "folio.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Files\nExec=folio %U\nMimeType=inode/directory;\n",
+        encoding="utf-8",
+    )
+    recorded = folio_root / "folio-args.json"
+    (bin_dir / "folio").write_text(
+        f"#!/usr/bin/python\nimport json, sys\nfrom pathlib import Path\n"
+        f"Path({str(recorded)!r}).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    (bin_dir / "folio").chmod(0o755)
+    env = os.environ | {
+        "XDG_CONFIG_HOME": str(config_home),
+        "XDG_DATA_HOME": str(data_home),
+        "XDG_DATA_DIRS": str(folio_root / "empty-system-data"),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+    }
+    subprocess.run([*lookup, "--show", launcher.as_uri()], env=env, check=True, timeout=5)
+    assert json.loads(recorded.read_text(encoding="utf-8")) == [launcher.as_uri()]
+
+
 def check_rejected_app_image_icons(root, environment, helper):
     bundle = root / ".mount_portable editor"
     icon = bundle / ".DirIcon"
@@ -416,6 +448,7 @@ def run(root):
         [*lookup, "dogedock-test-system"], env=environment | {"XDG_DATA_DIRS": str(root / "system-data")},
         text=True, timeout=5,
     ).strip()
+    check_folio_launcher_reveal(root, lookup, launcher)
 
     helper = [sys.executable, str(root / "DogeDock/AppImages.py")]
     request = subprocess.check_output(
