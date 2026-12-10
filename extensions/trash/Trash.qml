@@ -18,9 +18,8 @@ QtObject {
   // The manifest value is the fallback for installations with the old setting.
   readonly property bool confirmEmpty: savedConfirmEmpty ?? settings.confirmEmpty
   readonly property bool canEmpty: confirmationSettingsReady && itemCount > 0 && !operation.running
-  // Qt's themed lookup picks Adwaita's 16x16 PNGs and upscales them. Use the
-  // scalable empty icon directly. QtSvg misrenders the full icon's clip paths,
-  // so iconSetup caches an rsvg-convert PNG. Missing files fall back to iconName.
+  // Qt's themed lookup upscales Adwaita's small PNGs, and QtSvg misrenders
+  // parts of both scalable icons. Cache sharp PNGs rendered by librsvg.
   readonly property string emptyIconSvg: "/usr/share/icons/Adwaita/scalable/places/user-trash.svg"
   readonly property string fullIconSvg: "/usr/share/icons/Adwaita/scalable/status/user-trash-full.svg"
   property string emptyIconPath: ""
@@ -106,17 +105,20 @@ QtObject {
     onAccepted: function(dontAskAgain) { root.emptyTrash(dontAskAgain) }
   }
 
-  // Prints "empty <svg>" and "full <png>" for each icon file that is available.
-  // The full PNG is regenerated when the theme SVG is newer than the cache.
+  // Prints the state and path of each available PNG. Missing icons fall back
+  // to the themed icon name.
   property Process iconSetup: Process {
-    command: ["bash", "-c", '[[ -r $1 ]] && printf "empty %s\\n" "$1"; '
-      + '[[ -r $2 ]] || exit 0; '
-      + 'cache=${XDG_CACHE_HOME:-$HOME/.cache}; [[ $cache == /* ]] || cache=$HOME/.cache; '
-      + 'out=$cache/harryxu.dogedock/user-trash-full-256.png; '
-      + 'if [[ ! -s $out || $2 -nt $out ]]; then '
-      + 'mkdir -p "${out%/*}" && rsvg-convert -w 256 -h 256 -o "$out.tmp" "$2" && mv -f "$out.tmp" "$out" '
-      + '|| { rm -f "$out.tmp"; exit 0; }; fi; '
-      + 'printf "full %s\\n" "$out"',
+    command: ["bash", "-c",
+      'cache=${XDG_CACHE_HOME:-$HOME/.cache}; [[ $cache == /* ]] || cache=$HOME/.cache; '
+      + 'cache=$cache/harryxu.dogedock; mkdir -p "$cache" || exit 0; '
+      + 'for state in empty full; do '
+      + 'svg=$1; shift; [[ -r $svg ]] || continue; '
+      + 'name=${svg##*/}; out=$cache/${name%.svg}-256.png; '
+      + 'if [[ ! -s $out || $svg -nt $out ]]; then '
+      + 'tmp=$(mktemp "$out.XXXXXX") || continue; '
+      + 'rsvg-convert -w 256 -h 256 -o "$tmp" "$svg" && mv -f "$tmp" "$out" '
+      + '|| { rm -f "$tmp"; continue; }; fi; '
+      + 'printf "%s %s\\n" "$state" "$out"; done',
       "dogedock-trash-icons", root.emptyIconSvg, root.fullIconSvg]
     stdout: StdioCollector { id: iconOutput }
     onExited: function(exitCode, exitStatus) {

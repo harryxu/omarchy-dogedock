@@ -732,7 +732,8 @@ ShellRoot {
       return true
     }},
     { name: "offer Open and disable Empty Trash when there are no items", run: function() {
-      if (!trash || !trash.confirmationSettingsReady || trash.itemCount !== 0 || dock.savingExtension) return false
+      if (!trash || !trash.confirmationSettingsReady || trash.itemCount !== 0 || trash.iconSetup.running
+          || dock.savingExtension) return false
       expect(trash.confirmEmpty, "Trash confirmation should be on by default")
       var key = dock.extensions.model.get(0).iconKey
       var icon = dock.extensions.iconFor(key)
@@ -744,6 +745,8 @@ ShellRoot {
       expect(open.enabled, "Open should be available on empty Trash")
       expect(!empty.enabled, "Empty Trash should be disabled")
       expect(icon.iconName === "user-trash", "Empty Trash should have its empty icon")
+      expect(!icon.iconSource || String(icon.iconSource).endsWith("/user-trash-256.png"),
+        "Empty Trash should use a rendered PNG when the scalable icon is available")
       empty.clicked()
       expect(!trash.confirmation.visible, "Disabled Empty Trash should not show a confirmation")
       open.clicked()
