@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.6.7
+
+- Prevent file managers opened from the Dock’s Trash menu from filling temporary storage with logs.
+
+[Compare v0.6.6 and v0.6.7](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.6...v0.6.7)
+
 ## v0.6.6
 
 - Open Dock settings at their preferred size, including in floating workspaces.
