@@ -4,6 +4,7 @@
 
 - Open Dock settings at their preferred size, including in floating workspaces.
 - Fix the black background on the empty Trash icon.
+- Open Folio's Trash view from the Dock.
 
 ## v0.6.5
 

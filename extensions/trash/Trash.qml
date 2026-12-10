@@ -162,7 +162,7 @@ QtObject {
   }
 
   property Process openTrash: Process {
-    command: ["gio", "open", "trash:///"]
+    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("OpenTrash.py")).slice("file://".length))]
     stderr: StdioCollector { id: openError }
     onExited: function(exitCode, exitStatus) {
       if (exitCode !== 0 || exitStatus !== 0) root.reportFailure(qsTr("Could not open the Trash."), openError.text)

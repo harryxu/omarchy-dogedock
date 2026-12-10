@@ -255,7 +255,7 @@ QtObject {
 
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    for command in ("gdbus", "gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
+    for command in ("folio", "gdbus", "gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
         (bin_dir / command).symlink_to(TESTS / "fake_command.py")
     write_json(root / "hyprland-clients.json", [
         {"address": "0xb1", "focusHistoryID": 2},
@@ -294,6 +294,10 @@ QtObject {
     )
     (applications / "example.FileManager.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Test File Manager\nExec=true %U\nMimeType=inode/directory;\n",
+        encoding="utf-8",
+    )
+    (applications / "folio.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Test Folio\nExec=folio %U\nMimeType=inode/directory;\n",
         encoding="utf-8",
     )
     system_applications = root / "system-data/applications"
@@ -548,6 +552,11 @@ def run(root):
     assert len(reveals) == 1 and reveals[0][-3] == "org.freedesktop.FileManager1.ShowItems", reveals
     assert reveals[0][reveals[0].index("--dest") + 1] == "example.FileManager", reveals
     assert reveals[0][-2] == repr([launcher.as_uri()]), reveals
+    folio_opens = [args for args in calls if args[0] == "folio"]
+    trash_path = root / "data/Trash/files"
+    assert len(folio_opens) == 1 and len(folio_opens[0]) == 2, folio_opens
+    assert folio_opens[0][1] in (str(trash_path), trash_path.as_uri()), folio_opens
+    assert trash_path.is_dir(), "Folio needs an existing Trash directory even before the first file is trashed"
     # Open and drop use independent processes, so their log order can vary.
     assert sorted(args for args in calls if args[0] == "gio") == [
         ["gio", "open", (root / "First # folder % ready").as_uri()],

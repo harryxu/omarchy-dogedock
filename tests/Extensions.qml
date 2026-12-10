@@ -113,6 +113,15 @@ ShellRoot {
   }
 
   FileView {
+    id: mimeDefaults
+    path: Quickshell.env("XDG_CONFIG_HOME") + "/mimeapps.list"
+    atomicWrites: true
+    property bool saved: false
+
+    onSaved: saved = true
+  }
+
+  FileView {
     id: switcherBackground
     path: Quickshell.env("XDG_CONFIG_HOME") + "/omarchy/super-switcher-background-mode"
     property string value: ""
@@ -2039,6 +2048,20 @@ ShellRoot {
       expect(privateFixtureSettings.savedSettings.backgroundTransparency === 65,
         "Saving outline thickness should preserve the transparency setting")
       return true
+    }},
+    { name: "select Folio as the fixture's default file manager", run: function() {
+      mimeDefaults.setText("[Default Applications]\ninode/directory=folio.desktop;\n")
+      return true
+    }},
+    { name: "open the Trash menu's Open action in Folio", run: function() {
+      if (!mimeDefaults.saved || !trashSlot() || trash.openTrash.running) return false
+      extensionWindow.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.anchoredView, "text", "Open").clicked()
+      expect(!extensionWindow.anchoredView, "Open should dismiss the Trash menu")
+      return true
+    }},
+    { name: "finish launching the default file manager", run: function() {
+      return !trash.openTrash.running
     }}
   ]
 

@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import stat
 import sys
 import time
 from urllib.parse import unquote, urlsplit
@@ -64,12 +65,20 @@ if command == "gio":
     fixture_file = len(args) == 2 and args[0] == "open" and args[1].startswith("file:///") and (
         Path(unquote(urlsplit(args[1]).path)).is_relative_to(root)
     )
+    if args == ["open", "trash:///"]:
+        assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1))
+        assert stat.S_ISREG(os.fstat(2).st_mode), "GIO's errors should be captured without a pipe"
     if fixture_file and Path(unquote(urlsplit(args[1]).path)).is_relative_to(root / "First # folder % ready"):
         assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1, 2)), (
             "The file manager must not inherit the Dock opener's pipes"
         )
     if not fixture_file and args not in (["open", "trash:///"], ["trash", "--empty"]) and args[:2] != ["trash", "--"]:
         sys.exit(f"Unexpected gio command: {args}")
+
+if command == "folio":
+    assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1, 2)), (
+        "Folio must not inherit the Trash opener's pipes"
+    )
 
 with (root / "calls.jsonl").open("a", encoding="utf-8") as calls:
     calls.write(json.dumps([command, *args]) + "\n")
