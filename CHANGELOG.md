@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## v0.6.6
+
 - Open Dock settings at their preferred size, including in floating workspaces.
-- Fix the black background on the empty Trash icon.
+- Show sharper Folders and Trash icons and fix the black background on the empty Trash icon.
 - Open Folio's Trash view from the Dock.
+- Select the launcher file in Folio when using **Show Launcher**.
+- Fix opening pinned folders and their contents from the Dock when the file manager stays running.
+
+[Compare v0.6.5 and v0.6.6](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.5...v0.6.6)
 
 ## v0.6.5
 
