@@ -4,7 +4,6 @@
 import json
 import os
 from pathlib import Path
-import stat
 import sys
 import time
 from urllib.parse import unquote, urlsplit
@@ -66,8 +65,9 @@ if command == "gio":
         Path(unquote(urlsplit(args[1]).path)).is_relative_to(root)
     )
     if args == ["open", "trash:///"]:
-        assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1))
-        assert stat.S_ISREG(os.fstat(2).st_mode), "GIO's errors should be captured without a pipe"
+        assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1, 2)), (
+            "The Trash opener must discard the file manager's output"
+        )
     if fixture_file and Path(unquote(urlsplit(args[1]).path)).is_relative_to(root / "First # folder % ready"):
         assert all(os.path.samefile(f"/proc/self/fd/{fd}", "/dev/null") for fd in (0, 1, 2)), (
             "The file manager must not inherit the Dock opener's pipes"
@@ -85,6 +85,9 @@ with (root / "calls.jsonl").open("a", encoding="utf-8") as calls:
 
 if command == "gdbus":
     sys.exit(1)
+
+if command == "gio" and args == ["open", "trash:///"]:
+    sys.exit("Could not open trash:/// in the test file manager")
 
 if command == "gio" and args == ["trash", "--empty"]:
     count.write_text("0")

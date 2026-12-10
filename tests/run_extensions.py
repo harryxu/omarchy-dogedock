@@ -573,7 +573,8 @@ def run(root):
         ["gio", "trash", "--empty"],
     ], calls
     notices = {args[-2]: args[-1] for args in calls if args[0] == "notify-send"}
-    assert len(notices) == 5 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
+    assert len(notices) == 6 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
+    assert notices["Could not open the Trash."] == "", notices
     assert "Keep in Dock" in notices["AppImage launcher created"], notices
     assert "Some dropped files could not be added." in notices["Wallpaper"], notices
     assert notices["Folder is unavailable."].endswith("Unavailable &lt;folder&gt;"), notices

@@ -3,7 +3,6 @@
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 
 from gi.repository import Gio, GioUnix, GLib
 
@@ -23,14 +22,9 @@ def open_trash():
                  | GLib.SpawnFlags.STDOUT_TO_DEV_NULL | GLib.SpawnFlags.STDERR_TO_DEV_NULL)
         return 0 if manager.launch_uris_as_manager([files.as_uri()], None, flags) else 1
 
-    # Keep inherited streams independent of the Dock's process pipes.
-    with tempfile.TemporaryFile() as errors:
-        result = subprocess.run(["gio", "open", "trash:///"], stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=errors)
-        if result.returncode:
-            errors.seek(0)
-            sys.stderr.buffer.write(errors.read(4096))
-        return result.returncode
+    # GIO may leave the file manager running with these streams open.
+    return subprocess.run(["gio", "open", "trash:///"], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
 
 if __name__ == "__main__":
