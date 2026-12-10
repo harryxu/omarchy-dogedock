@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Open Dock settings at their preferred size, including in floating workspaces.
+
 ## v0.6.5
 
 - Launch an app from **Open** at the bottom of its Dock menu when it has no open windows.

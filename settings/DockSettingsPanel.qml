@@ -22,6 +22,7 @@ FloatingWindow {
     return { key: "extension:" + source.reference, label: source.label, page: source.settingsPanel }
   }))
   property string selectedKey: "general"
+  property bool opening: false
   readonly property var currentGroup: groups.find(function(group) { return group.key === selectedKey }) || groups[1]
 
   onGroupsChanged: {
@@ -30,12 +31,18 @@ FloatingWindow {
   }
 
   function open(screen) {
-    if (panel.visible) return
+    if (panel.visible || panel.opening) return
     panel.screen = screen
-    panel.visible = true
+    if (Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
+      panel.opening = true
+      registerWindowRule.running = true
+    } else {
+      panel.visible = true
+    }
   }
 
   function close() {
+    panel.opening = false
     panel.visible = false
   }
 
@@ -46,60 +53,22 @@ FloatingWindow {
   minimumSize: Qt.size(Style.space(420), Style.space(220))
   color: Commons.Color.popups.background
   onClosed: panel.close()
-  onVisibleChanged: {
-    if (visible && Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")) {
-      resizeDelay.attempts = 6
-      resizeDelay.restart()
-    } else {
-      resizeDelay.stop()
-      findSettingsWindow.running = false
-    }
-  }
-
-  Timer {
-    id: resizeDelay
-    property int attempts: 0
-
-    // Let Omarchy apply its floating-workspace geometry before requesting ours.
-    interval: 120
-    onTriggered: {
-      attempts--
-      findSettingsWindow.running = true
-    }
-  }
 
   Process {
-    id: findSettingsWindow
+    id: registerWindowRule
 
-    command: ["hyprctl", "-j", "clients"]
-    stdout: StdioCollector { id: clients }
+    // Hyprland evaluates size at map time. Reapply the named rule on each open
+    // so it picks up the current UI scale and survives compositor config reloads.
+    // https://wiki.hypr.land/0.57.0/configuring/core/rules/window-rules/#static-effects
+    command: ["hyprctl", "eval", 'hl.window_rule({ name = "dogedock-settings",'
+      + ' match = { initial_class = "^org[.]quickshell$", initial_title = "^DogeDock Settings$" },'
+      + ' float = true, size = { ' + Math.round(panel.implicitWidth) + ', '
+      + Math.round(panel.implicitHeight) + ' } })']
 
-    onExited: function(exitCode) {
-      if (exitCode !== 0 || !panel.visible) return
-      var matches
-      try {
-        matches = JSON.parse(clients.text).filter(function(client) {
-          return client.mapped && client.pid === Quickshell.processId && client.title === panel.title
-        })
-      } catch (error) {
-        return
-      }
-      if (matches.length === 0) {
-        if (resizeDelay.attempts > 0) resizeDelay.restart()
-        return
-      }
-      if (matches.length !== 1) return
-      var window = matches[0]
-      var width = Math.round(panel.implicitWidth)
-      var height = Math.round(panel.implicitHeight)
-      if (!window.floating || window.fullscreen || !/^0x[0-9a-f]+$/i.test(window.address)
-          || (window.size[0] === width && window.size[1] === height)) return
-
-      var script = 'local window = hl.get_window("address:' + window.address + '")\n'
-        + 'if window and window.mapped and window.floating and (window.fullscreen or 0) == 0 then\n'
-        + '  hl.dispatch(hl.dsp.window.resize({window = window, relative = false, x = '
-        + width + ', y = ' + height + '}))\nend'
-      Quickshell.execDetached(["hyprctl", "eval", script])
+    onRunningChanged: {
+      if (running || !panel.opening) return
+      panel.opening = false
+      panel.visible = true
     }
   }
 

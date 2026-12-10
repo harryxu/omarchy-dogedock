@@ -71,6 +71,15 @@ ShellRoot {
   }
 
   FileView {
+    id: settingsRule
+    path: test.fixture + "/hyprland-settings.lua"
+    watchChanges: true
+    printErrors: false
+
+    onFileChanged: reload()
+  }
+
+  FileView {
     id: privateFixtureSettings
     path: Quickshell.env("XDG_CONFIG_HOME") + "/harryxu.dogedock/settings.json"
     atomicWrites: true
@@ -333,6 +342,25 @@ ShellRoot {
   }
 
   readonly property var checks: [
+    { name: "wait for Hyprland before opening Dock settings", run: function() {
+      var panel = dock.settingsPanel
+      panel.open(Quickshell.screens[0])
+      expect(!panel.visible, "Settings should stay hidden until the window rule is registered")
+      return true
+    }},
+    { name: "open Dock settings with a scoped rule at the preferred size", run: function() {
+      var panel = dock.settingsPanel
+      if (!panel.visible) return false
+      var script = settingsRule.text()
+      if (!script) return false
+      expect(script.includes('org[.]quickshell') && script.includes('^DogeDock Settings$')
+        && script.includes('float = true'), "The rule should float the Dock settings window only")
+      var size = [Math.round(panel.implicitWidth), Math.round(panel.implicitHeight)]
+      expect(script.includes('size = { ' + size.join(', ') + ' }'),
+        "The rule should use the panel's preferred size")
+      panel.close()
+      return true
+    }},
     { name: "read and save general Dock settings", run: function() {
       if (dock.position !== "left" || !trash || !folders || folderPaths() !== fixture + "/home/Downloads") return false
       expect(!dock.autohide && dock.sizeLevel === 3, "The Dock should apply saved settings and defaults")
@@ -1344,8 +1372,13 @@ ShellRoot {
       dock.settingsPanel.close()
       dock.settingsPanel.selectedKey = "general"
       extensionWindow.anchoredView.activateAction("settings")
-      expect(dock.settingsPanel.visible && dock.settingsPanel.selectedKey === "extension:wallpaper" && !extensionWindow.anchoredView,
-        "The menu Settings action should open the Wallpaper page and close the menu")
+      expect(!extensionWindow.anchoredView, "The menu Settings action should close the menu")
+      return true
+    }},
+    { name: "open the Wallpaper settings from the menu", run: function() {
+      if (!dock.settingsPanel.visible) return false
+      expect(dock.settingsPanel.selectedKey === "extension:wallpaper",
+        "The menu Settings action should open the Wallpaper page")
       extensionWindow.openExtensionMenu(wallpaperSlot())
       extensionWindow.anchoredView.activateAction("image")
       var picker = findNamedObject(extensionWindow.anchoredView, "wallpaperMenuImagePicker")
@@ -1945,7 +1978,10 @@ ShellRoot {
       return true
     }},
     { name: "preview integer Dock outline widths and cancel an unfinished drag", run: function() {
-      dock.settingsPanel.open(extensionWindow.screen)
+      if (!dock.settingsPanel.visible) {
+        dock.settingsPanel.open(extensionWindow.screen)
+        return false
+      }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(slider && slider.integer && slider.minimum === 0 && slider.maximum === 5 && slider.step === 1,
@@ -1963,7 +1999,10 @@ ShellRoot {
       return true
     }},
     { name: "save a zero-width Dock outline", run: function() {
-      dock.settingsPanel.open(extensionWindow.screen)
+      if (!dock.settingsPanel.visible) {
+        dock.settingsPanel.open(extensionWindow.screen)
+        return false
+      }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       slider.released(0)

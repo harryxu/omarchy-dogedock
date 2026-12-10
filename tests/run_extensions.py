@@ -391,6 +391,7 @@ def run(root):
     write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
     environment = os.environ | {
         "DOGEDOCK_TEST_ROOT": str(root),
+        "HYPRLAND_INSTANCE_SIGNATURE": "dogedock-test",
         "HOME": str(root / "home"),
         "OMARCHY_PATH": str(omarchy),
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
@@ -405,7 +406,7 @@ def run(root):
         "XDG_RUNTIME_DIR": str(root / "runtime"),
         "XDG_STATE_HOME": str(root / "home/.local/state"),
     }
-    for name in ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "DBUS_SESSION_BUS_ADDRESS"):
+    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
         environment.pop(name, None)
     with subprocess.Popen(["sleep", "35"]) as app, subprocess.Popen(["sleep", "35"]) as title_matched_app:
         try:

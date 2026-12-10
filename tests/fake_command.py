@@ -32,7 +32,12 @@ if command == "hyprctl":
         print("{}")
     elif len(args) == 2 and args[0] == "eval":
         script = args[1]
-        name = "hyprland-dock-blur.lua" if "layer.opened" in script else "hyprland-activation.lua"
+        if "hl.window_rule" in script:
+            name = "hyprland-settings.lua"
+        elif "layer.opened" in script:
+            name = "hyprland-dock-blur.lua"
+        else:
+            name = "hyprland-activation.lua"
         (root / name).write_text(script)
     else:
         sys.exit(f"Unexpected hyprctl command: {args}")
