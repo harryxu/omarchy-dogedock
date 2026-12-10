@@ -11,10 +11,15 @@ QtObject {
   required property var settings
 
   readonly property string copyScript: decodeURIComponent(String(Qt.resolvedUrl("FolderCopy.py")).slice("file://".length))
+  // Qt's themed lookup picks Adwaita's 16x16 PNG for "folder" and upscales it.
+  // Use Adwaita's scalable SVG when it exists, otherwise fall back to iconName.
+  readonly property string folderIconPath: "/usr/share/icons/Adwaita/scalable/places/folder.svg"
+  property bool folderIconAvailable: false
   readonly property var icons: settings.directories.map(function(path) {
     return {
       id: path,
       iconName: "folder",
+      iconSource: root.folderIconAvailable ? Util.fileUrl(root.folderIconPath) : "",
       tooltip: path,
       acceptsFiles: true
     }
@@ -48,6 +53,12 @@ QtObject {
   function notifyFailure(title, details) {
     var escapedDetails = details.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     Quickshell.execDetached(["notify-send", "--app-name=DogeDock", "--icon=folder", "--", title, escapedDetails])
+  }
+
+  property Process folderIconCheck: Process {
+    command: ["test", "-r", root.folderIconPath]
+    running: true
+    onExited: function(exitCode, exitStatus) { root.folderIconAvailable = exitCode === 0 && exitStatus === 0 }
   }
 
   property Component folderMenu: Component {

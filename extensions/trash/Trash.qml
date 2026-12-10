@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQml
 import Quickshell
 import Quickshell.Io
+import qs.Commons
 
 QtObject {
   id: root
@@ -17,9 +18,18 @@ QtObject {
   // The manifest value is the fallback for installations with the old setting.
   readonly property bool confirmEmpty: savedConfirmEmpty ?? settings.confirmEmpty
   readonly property bool canEmpty: confirmationSettingsReady && itemCount > 0 && !operation.running
+  // Qt's themed lookup picks Adwaita's 16x16 PNGs and upscales them. Use the
+  // scalable empty icon directly. QtSvg misrenders the full icon's clip paths,
+  // so iconSetup caches an rsvg-convert PNG. Missing files fall back to iconName.
+  readonly property string emptyIconSvg: "/usr/share/icons/Adwaita/scalable/places/user-trash.svg"
+  readonly property string fullIconSvg: "/usr/share/icons/Adwaita/scalable/status/user-trash-full.svg"
+  property string emptyIconPath: ""
+  property string fullIconPath: ""
+  readonly property string stateIconPath: itemCount > 0 ? fullIconPath : emptyIconPath
   readonly property var icons: [{
     id: "trash",
     iconName: itemCount > 0 ? "user-trash-full" : "user-trash",
+    iconSource: stateIconPath ? Util.fileUrl(stateIconPath) : "",
     tooltip: itemCount < 0 ? qsTr("Trash (status unavailable)") : qsTr("Trash"),
     acceptsFiles: !operation.running
   }]
@@ -28,6 +38,7 @@ QtObject {
   onCanEmptyChanged: if (!canEmpty) confirmation.dismiss()
 
   Component.onCompleted: {
+    iconSetup.running = true
     statusQuery.running = true
     monitor.running = true
   }
@@ -93,6 +104,28 @@ QtObject {
 
   property TrashConfirmation confirmation: TrashConfirmation {
     onAccepted: function(dontAskAgain) { root.emptyTrash(dontAskAgain) }
+  }
+
+  // Prints "empty <svg>" and "full <png>" for each icon file that is available.
+  // The full PNG is regenerated when the theme SVG is newer than the cache.
+  property Process iconSetup: Process {
+    command: ["bash", "-c", '[[ -r $1 ]] && printf "empty %s\\n" "$1"; '
+      + '[[ -r $2 ]] || exit 0; '
+      + 'cache=${XDG_CACHE_HOME:-$HOME/.cache}; [[ $cache == /* ]] || cache=$HOME/.cache; '
+      + 'out=$cache/harryxu.dogedock/user-trash-full-256.png; '
+      + 'if [[ ! -s $out || $2 -nt $out ]]; then '
+      + 'mkdir -p "${out%/*}" && rsvg-convert -w 256 -h 256 -o "$out.tmp" "$2" && mv -f "$out.tmp" "$out" '
+      + '|| { rm -f "$out.tmp"; exit 0; }; fi; '
+      + 'printf "full %s\\n" "$out"',
+      "dogedock-trash-icons", root.emptyIconSvg, root.fullIconSvg]
+    stdout: StdioCollector { id: iconOutput }
+    onExited: function(exitCode, exitStatus) {
+      if (exitCode !== 0 || exitStatus !== 0) return
+      var empty = /^empty (.+)$/m.exec(iconOutput.text)
+      var full = /^full (.+)$/m.exec(iconOutput.text)
+      root.emptyIconPath = empty ? empty[1] : ""
+      root.fullIconPath = full ? full[1] : ""
+    }
   }
 
   property FileView confirmationSettings: FileView {
