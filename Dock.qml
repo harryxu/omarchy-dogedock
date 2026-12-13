@@ -22,54 +22,13 @@ Item {
   property alias appImageLauncher: appImageLauncher
   property alias extensions: extensions
   property alias settingsPanel: settingsPanel
-  readonly property string position: preferences.position
-  readonly property bool vertical: DockModel.isVertical(position)
-  readonly property string visibility: preferences.visibility
-  readonly property bool autohide: preferences.autohide
-  readonly property int maxSizeLevel: DockModel.MAX_SIZE_LEVEL
-  readonly property int sizeLevel: preferences.sizeLevel
-  readonly property string cornerStyle: preferences.cornerStyle
-  readonly property string backgroundStyle: preferences.backgroundStyle
-  readonly property int backgroundTransparency: preferences.backgroundTransparency
-  readonly property int borderWidth: preferences.borderWidth
-  readonly property int maxBorderWidth: DockModel.MAX_BORDER_WIDTH
+  property alias preferences: preferences
   property bool systemBlurEnabled: false
   readonly property bool savingExtension: preferences.savingExtension || extensions.importing
   readonly property string extensionSaveError: extensions.importError || preferences.extensionSaveError
-  property int previewSizeLevel: 0
-  property int previewBackgroundTransparency: -1
-  property int previewBorderWidth: -1
 
   DockSettings {
     id: preferences
-  }
-
-  function setPosition(position) {
-    preferences.setPosition(position)
-  }
-
-  function setAutohide(enabled) {
-    preferences.setAutohide(enabled)
-  }
-
-  function setSizeLevel(level) {
-    preferences.setSizeLevel(level)
-  }
-
-  function setCornerStyle(style) {
-    preferences.setCornerStyle(style)
-  }
-
-  function setBackgroundTransparency(percent) {
-    preferences.setBackgroundTransparency(percent)
-  }
-
-  function setBackgroundStyle(style) {
-    preferences.setBackgroundStyle(style)
-  }
-
-  function setBorderWidth(width) {
-    preferences.setBorderWidth(width)
   }
 
   function setExtensionEnabled(reference, enabled) {

@@ -18,22 +18,26 @@ Scope {
     ? (privateConfig.extensions === undefined ? defaultExtensions : privateConfig.extensions) : undefined
   readonly property var pinnedIds: pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
+  readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: ["always", "first-app", "hidden", "off"].includes(dockConfig.visibility)
     ? dockConfig.visibility : (dockConfig.autohide === true ? "hidden" : "always")
   readonly property bool autohide: visibility === "hidden" || visibility === "first-app"
-  readonly property int sizeLevel: requestedSizeLevel || savedSizeLevel
+  readonly property int maxSizeLevel: DockModel.MAX_SIZE_LEVEL
+  readonly property int sizeLevel: Object.prototype.hasOwnProperty.call(pendingFields, "sizeLevel")
+    ? pendingFields.sizeLevel : savedSizeLevel
+  readonly property int displayedSizeLevel: Object.prototype.hasOwnProperty.call(previewFields, "sizeLevel")
+    ? previewFields.sizeLevel : sizeLevel
   readonly property string cornerStyle: privateConfig?.cornerStyle === "square" ? "square" : "rounded"
   readonly property string backgroundStyle: DockModel.normalizeBackgroundStyle(privateConfig?.backgroundStyle)
-  readonly property int borderWidth: {
-    if (requestedBorderWidth >= 0) return requestedBorderWidth
-    var saved = privateConfig?.borderWidth
-    return DockModel.isBorderWidth(saved) ? saved : -1
-  }
-  readonly property int backgroundTransparency: {
-    if (requestedTransparency >= 0) return requestedTransparency
-    var saved = privateConfig?.backgroundTransparency
-    return DockModel.isBackgroundTransparency(saved) ? saved : DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
-  }
+  readonly property int maxBorderWidth: DockModel.MAX_BORDER_WIDTH
+  readonly property int borderWidth: Object.prototype.hasOwnProperty.call(pendingFields, "borderWidth")
+    ? pendingFields.borderWidth : savedBorderWidth
+  readonly property int displayedBorderWidth: Object.prototype.hasOwnProperty.call(previewFields, "borderWidth")
+    ? previewFields.borderWidth : borderWidth
+  readonly property int backgroundTransparency: Object.prototype.hasOwnProperty.call(pendingFields, "backgroundTransparency")
+    ? pendingFields.backgroundTransparency : savedBackgroundTransparency
+  readonly property int displayedBackgroundTransparency: Object.prototype.hasOwnProperty.call(previewFields, "backgroundTransparency")
+    ? previewFields.backgroundTransparency : backgroundTransparency
   property bool savingExtension: false
   property string extensionSaveError: ""
 
@@ -62,17 +66,7 @@ Scope {
   }
 
   function setSizeLevel(level) {
-    if (!DockModel.isSizeLevel(level)) return
-    if (level === root.sizeLevel) return
-    root.requestedSizeLevel = level
-    root.sizeWritesPending++
-    writePrivateSettings(".sizeLevel = $level", ["--argjson", "level", String(level)], function(exitCode) {
-      root.sizeWritesPending--
-      if (root.sizeWritesPending !== 0) return
-      if (exitCode !== 0) root.requestedSizeLevel = 0
-      root.sizeReloadPending = true
-      privateSettingsFile.reload()
-    })
+    writeOptimisticField("sizeLevel", level, root.sizeLevel)
   }
 
   function setCornerStyle(style) {
@@ -83,16 +77,7 @@ Scope {
   }
 
   function setBackgroundTransparency(percent) {
-    if (!DockModel.isBackgroundTransparency(percent) || percent === root.backgroundTransparency) return
-    root.requestedTransparency = percent
-    root.transparencyWritesPending++
-    writePrivateSettings(".backgroundTransparency = $percent", ["--argjson", "percent", String(percent)], function(exitCode) {
-      root.transparencyWritesPending--
-      if (root.transparencyWritesPending !== 0) return
-      if (exitCode !== 0) root.requestedTransparency = -1
-      root.transparencyReloadPending = true
-      privateSettingsFile.reload()
-    })
+    writeOptimisticField("backgroundTransparency", percent, root.backgroundTransparency)
   }
 
   function setBackgroundStyle(style) {
@@ -103,16 +88,27 @@ Scope {
   }
 
   function setBorderWidth(width) {
-    if (!DockModel.isBorderWidth(width) || width === root.borderWidth) return
-    root.requestedBorderWidth = width
-    root.borderWidthWritesPending++
-    writePrivateSettings(".borderWidth = $width", ["--argjson", "width", String(width)], function(exitCode) {
-      root.borderWidthWritesPending--
-      if (root.borderWidthWritesPending !== 0) return
-      if (exitCode !== 0) root.requestedBorderWidth = -1
-      root.borderWidthReloadPending = true
-      privateSettingsFile.reload()
-    })
+    writeOptimisticField("borderWidth", width, root.borderWidth)
+  }
+
+  function setPreview(key, value) {
+    if (!isValidField(key, value)) return
+    if (Object.prototype.hasOwnProperty.call(root.previewFields, key) && root.previewFields[key] === value) return
+    var next = Object.assign({}, root.previewFields)
+    next[key] = value
+    root.previewFields = next
+  }
+
+  function clearPreview(key) {
+    if (!Object.prototype.hasOwnProperty.call(root.previewFields, key)) return
+    var next = Object.assign({}, root.previewFields)
+    delete next[key]
+    root.previewFields = next
+  }
+
+  function clearPreviews() {
+    if (Object.keys(root.previewFields).length === 0) return
+    root.previewFields = ({})
   }
 
   // Callers resolve the extension reference and validate its manifest settings.
@@ -215,31 +211,72 @@ Scope {
   }
 
   readonly property int savedSizeLevel: DockModel.normalizeSizeLevel(privateConfig ? privateConfig.sizeLevel : undefined)
-  property int requestedSizeLevel: 0
-  property int sizeWritesPending: 0
-  property bool sizeReloadPending: false
-  property int requestedTransparency: -1
-  property int transparencyWritesPending: 0
-  property bool transparencyReloadPending: false
-  property int requestedBorderWidth: -1
-  property int borderWidthWritesPending: 0
-  property bool borderWidthReloadPending: false
+  readonly property int savedBackgroundTransparency: {
+    var saved = privateConfig ? privateConfig.backgroundTransparency : undefined
+    return DockModel.isBackgroundTransparency(saved) ? saved : DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
+  }
+  readonly property int savedBorderWidth: {
+    var saved = privateConfig ? privateConfig.borderWidth : undefined
+    return DockModel.isBorderWidth(saved) ? saved : -1
+  }
+  property var pendingFields: ({})
+  property var previewFields: ({})
+  property var fieldWriteState: ({})
   property bool extensionReloadPending: false
+
+  function isValidField(key, value) {
+    if (key === "sizeLevel") return DockModel.isSizeLevel(value)
+    if (key === "backgroundTransparency") return DockModel.isBackgroundTransparency(value)
+    if (key === "borderWidth") return DockModel.isBorderWidth(value)
+    return false
+  }
+
+  function clearPendingField(key) {
+    if (!Object.prototype.hasOwnProperty.call(root.pendingFields, key)) return
+    var next = Object.assign({}, root.pendingFields)
+    delete next[key]
+    root.pendingFields = next
+  }
+
+  function writeOptimisticField(key, value, currentValue) {
+    if (!isValidField(key, value)) return
+    clearPreview(key)
+    if (value === currentValue) return
+    var next = Object.assign({}, root.pendingFields)
+    next[key] = value
+    root.pendingFields = next
+    var state = root.fieldWriteState[key]
+    if (!state) {
+      state = { writes: 0, reload: false }
+      root.fieldWriteState[key] = state
+    }
+    state.writes++
+    writePrivateSettings("." + key + " = $value", ["--argjson", "value", String(value)], function(exitCode) {
+      state.writes--
+      if (state.writes !== 0) return
+      if (exitCode !== 0) root.clearPendingField(key)
+      state.reload = true
+      privateSettingsFile.reload()
+    })
+  }
 
   function finishPrivateSettingsLoad(success) {
     if (root.extensionReloadPending) root.finishExtensionSave(success)
-    if (root.sizeReloadPending && root.sizeWritesPending === 0) {
-      root.sizeReloadPending = false
-      root.requestedSizeLevel = 0
+    var cleared = false
+    var next = null
+    var keys = Object.keys(root.fieldWriteState)
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i]
+      var state = root.fieldWriteState[key]
+      if (!state || !state.reload || state.writes !== 0) continue
+      state.reload = false
+      if (Object.prototype.hasOwnProperty.call(root.pendingFields, key)) {
+        if (!next) next = Object.assign({}, root.pendingFields)
+        delete next[key]
+        cleared = true
+      }
     }
-    if (root.transparencyReloadPending && root.transparencyWritesPending === 0) {
-      root.transparencyReloadPending = false
-      root.requestedTransparency = -1
-    }
-    if (root.borderWidthReloadPending && root.borderWidthWritesPending === 0) {
-      root.borderWidthReloadPending = false
-      root.requestedBorderWidth = -1
-    }
+    if (cleared) root.pendingFields = next
   }
 
   function writeExtension(reference, mutation, value, key, allowCreate, remove) {

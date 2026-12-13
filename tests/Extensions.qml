@@ -371,17 +371,17 @@ ShellRoot {
       return true
     }},
     { name: "read and save general Dock settings", run: function() {
-      if (dock.position !== "left" || !trash || !folders || folderPaths() !== fixture + "/home/Downloads") return false
-      expect(!dock.autohide && dock.sizeLevel === 3, "The Dock should apply saved settings and defaults")
+      if (dock.preferences.position !== "left" || !trash || !folders || folderPaths() !== fixture + "/home/Downloads") return false
+      expect(!dock.preferences.autohide && dock.preferences.sizeLevel === 3, "The Dock should apply saved settings and defaults")
       expect(!hello && !dock.extensions.sourceFor(helloPath), "The example must not install automatically")
       expect(dock.extensions.entries.length === 2, "Fresh settings enable Trash and Folders with Downloads")
-      dock.setPosition("right")
-      dock.setAutohide(true)
-      dock.setSizeLevel(6)
+      dock.preferences.setPosition("right")
+      dock.preferences.setAutohide(true)
+      dock.preferences.setSizeLevel(6)
       return true
     }},
     { name: "reconcile queued Dock settings writes", run: function() {
-      if (dock.position !== "right" || !dock.autohide || dock.sizeLevel !== 6) return false
+      if (dock.preferences.position !== "right" || !dock.preferences.autohide || dock.preferences.sizeLevel !== 6) return false
       expect(extensionWindow.edgeInset === Commons.Style.spacing.md, "Changing the Dock size must preserve its screen edge inset")
       if (privateFixtureSettings.savedSettings?.sizeLevel !== 6) {
         privateFixtureSettings.reload()
@@ -1084,7 +1084,7 @@ ShellRoot {
     }},
     { name: "persist the remaining folders in display order", run: function() {
       if (dock.savingExtension || folderPaths() !== [secondFolder, firstFolder].join("|")) return false
-      dock.setPosition("bottom")
+      dock.preferences.setPosition("bottom")
       return true
     }},
     { name: "open a long folder list on a horizontal dock", run: function() {
@@ -1129,7 +1129,7 @@ ShellRoot {
       expect(browseControl("ScrollUp").visible && !browseControl("ScrollDown").visible,
         "Only the up indicator should appear at the bottom")
       extensionWindow.closeMenu()
-      dock.setPosition("right")
+      dock.preferences.setPosition("right")
       return true
     }},
     { name: "restore the original test dock position", run: function() {
@@ -1818,7 +1818,7 @@ ShellRoot {
       return true
     }},
     { name: "apply square corners and switch back to rounded", run: function() {
-      if (dock.cornerStyle !== "square") return false
+      if (dock.preferences.cornerStyle !== "square") return false
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(dropdown.value === "square" && plate.radius === 0,
@@ -1828,11 +1828,35 @@ ShellRoot {
       return true
     }},
     { name: "apply rounded Dock corners", run: function() {
-      if (dock.cornerStyle !== "rounded") return false
+      if (dock.preferences.cornerStyle !== "rounded") return false
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(dropdown.value === "rounded" && plate.radius > 0,
         "The rounded selection should restore the live Dock corner radius")
+      var sizeSlider = findNamedObject(dock.settingsPanel.contentItem, "dockSizeLevel")
+      expect(sizeSlider && dock.preferences.sizeLevel === 6, "General settings should expose the size slider")
+      sizeSlider.moved(1)
+      expect(dock.preferences.displayedSizeLevel === 1 && dock.preferences.sizeLevel === 6
+        && Math.abs(extensionWindow.sizeScale - 0.8) < 0.001,
+        "Dragging the size slider should preview the Dock size without committing it")
+      dock.settingsPanel.selectedKey = "extensions"
+      return true
+    }},
+    { name: "clear the size preview when leaving the General page", run: function() {
+      if (dock.preferences.displayedSizeLevel !== 6) return false
+      expect(Math.abs(extensionWindow.sizeScale - 1.3) < 0.001,
+        "Destroying General settings should restore the committed Dock size")
+      dock.settingsPanel.selectedKey = "general"
+      return true
+    }},
+    { name: "clear the size preview when releasing back onto the committed level", run: function() {
+      var sizeSlider = findNamedObject(dock.settingsPanel.contentItem, "dockSizeLevel")
+      if (!sizeSlider) return false
+      sizeSlider.moved(2)
+      expect(dock.preferences.displayedSizeLevel === 2, "Previewing another size level should update the effective size")
+      sizeSlider.released(6)
+      expect(dock.preferences.displayedSizeLevel === 6 && dock.preferences.sizeLevel === 6,
+        "Releasing back onto the committed size should still clear the preview")
       return true
     }},
     { name: "coordinate the Dock fill and outline in dark and light themes", run: function() {
@@ -1874,7 +1898,7 @@ ShellRoot {
           }
         }
       } finally {
-        dock.previewBackgroundTransparency = -1
+        dock.preferences.clearPreviews()
         Commons.Color.background = background
         Commons.Color.foreground = foreground
         Commons.Style.reduceMotion = reduceMotion
@@ -1890,10 +1914,11 @@ ShellRoot {
       expect(slider && slider.value === 10 && Math.abs(plate.color.a - 0.9) < 0.01,
         "The unchanged appearance should default to 10 percent transparency")
       slider.moved(100)
-      expect(plate.color.a === 0 && plate.border.color.a === 0 && dock.backgroundTransparency === 10,
+      expect(plate.color.a === 0 && plate.border.color.a === 0 && dock.preferences.backgroundTransparency === 10,
         "A full transparency preview should hide the background and outline without saving")
       slider.released(0)
-      expect(plate.color.a === 1 && dock.previewBackgroundTransparency === -1,
+      expect(plate.color.a === 1
+        && dock.preferences.displayedBackgroundTransparency === dock.preferences.backgroundTransparency,
         "Releasing at zero should set an opaque background and clear the preview")
       slider.released(65)
       return true
@@ -1934,7 +1959,7 @@ ShellRoot {
       return true
     }},
     { name: "request manual blur with animations disabled", run: function() {
-      if (dock.backgroundStyle !== "blur") return false
+      if (dock.preferences.backgroundStyle !== "blur") return false
       var region = extensionWindow.backgroundBlurRegion
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
@@ -1946,26 +1971,26 @@ ShellRoot {
       var blurAt65 = extensionWindow.backgroundBlurOpacity
       expect(blurAt65 > 0.8 && plate.color.a < 0.2,
         "Frosted glass should soften fine detail while letting the blurred backdrop show through")
-      dock.previewBackgroundTransparency = 88
+      dock.preferences.setPreview("backgroundTransparency", 88)
       expect(extensionWindow.backgroundBlurOpacity >= 0.95 && extensionWindow.backgroundBlurOpacity < blurAt65,
         "Highly transparent glass should still soften sharp backdrop text")
-      dock.previewBackgroundTransparency = 98
+      dock.preferences.setPreview("backgroundTransparency", 98)
       expect(extensionWindow.backgroundBlurOpacity > 0 && extensionWindow.backgroundBlurOpacity < 0.3,
         "The blur should fade as transparency approaches 100 percent")
-      dock.previewBackgroundTransparency = 100
+      dock.preferences.setPreview("backgroundTransparency", 100)
       expect(!extensionWindow.backgroundBlurRegion && extensionWindow.backgroundBlurOpacity === 0 && plate.border.color.a === 0,
         "A fully transparent Dock should release its blur region and hide its outline")
       expect(!backdrop.item && extensionWindow.visible, "100 percent transparency should unmap only the blur layer")
-      dock.previewBackgroundTransparency = 0
+      dock.preferences.setPreview("backgroundTransparency", 0)
       expect(!backdrop.item, "A fully opaque Dock should not map the blur layer")
-      dock.previewBackgroundTransparency = -1
+      dock.preferences.clearPreviews()
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       dropdown.value = "translucent"
       dropdown.changed("translucent")
       return true
     }},
     { name: "keep explicit translucency with animations enabled", run: function() {
-      if (dock.backgroundStyle !== "translucent") return false
+      if (dock.preferences.backgroundStyle !== "translucent") return false
       Commons.Style.reduceMotion = false
       expect(!extensionWindow.backgroundBlurRegion, "Translucent mode should never request blur")
       expect(!findNamedObject(extensionWindow.contentItem, "dockBackdrop").item,
@@ -1976,7 +2001,7 @@ ShellRoot {
       return true
     }},
     { name: "save the system background mode", run: function() {
-      if (dock.backgroundStyle !== "system") return false
+      if (dock.preferences.backgroundStyle !== "system") return false
       var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
       expect(!extensionWindow.backgroundBlurRegion && !backdrop.item,
         "Returning to Follow system with compositor blur off should produce a translucent background")
@@ -2003,10 +2028,11 @@ ShellRoot {
       slider.dragging = true
       slider.liveValue = 0
       slider.moved(0)
-      expect(plate.border.width === 0 && dock.borderWidth === -1 && extensionWindow.backgroundBlurRegion,
+      expect(plate.border.width === 0 && dock.preferences.borderWidth === -1 && extensionWindow.backgroundBlurRegion,
         "A zero-width preview should remove only the outline without committing the change")
       dock.settingsPanel.close()
-      expect(!slider.dragging && dock.previewBorderWidth === -1 && dock.borderWidth === -1,
+      expect(!slider.dragging && dock.preferences.displayedBorderWidth === dock.preferences.borderWidth
+        && dock.preferences.borderWidth === -1,
         "Closing settings should discard the outline preview")
       return true
     }},
@@ -2018,7 +2044,8 @@ ShellRoot {
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       slider.released(0)
-      expect(slider.value === 0 && plate.border.width === 0 && dock.previewBorderWidth === -1,
+      expect(slider.value === 0 && plate.border.width === 0
+        && dock.preferences.displayedBorderWidth === dock.preferences.borderWidth,
         "Releasing at zero should keep the outline hidden")
       return true
     }},
@@ -2036,8 +2063,8 @@ ShellRoot {
       Commons.Style.reduceMotion = true
       expect(!extensionWindow.backgroundBlurRegion && plate.border.width === 5,
         "Disabling blur should preserve a custom outline width")
-      for (var invalid of [-1, 1.5, 6, "3"]) dock.setBorderWidth(invalid)
-      expect(dock.borderWidth === 5, "Invalid widths should not change the preference")
+      for (var invalid of [-1, 1.5, 6, "3"]) dock.preferences.setBorderWidth(invalid)
+      expect(dock.preferences.borderWidth === 5, "Invalid widths should not change the preference")
       return true
     }},
     { name: "persist the last Dock outline width", run: function() {

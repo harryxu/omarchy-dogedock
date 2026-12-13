@@ -245,8 +245,18 @@ function pickWindow(windows, workspaceId, clients) {
 
 if (typeof module !== "undefined") {
   module.exports = {
+    POSITIONS: POSITIONS,
+    MAX_SIZE_LEVEL: MAX_SIZE_LEVEL,
+    DEFAULT_BACKGROUND_TRANSPARENCY: DEFAULT_BACKGROUND_TRANSPARENCY,
+    MAX_BORDER_WIDTH: MAX_BORDER_WIDTH,
     normalizePosition: normalizePosition,
     isVertical: isVertical,
+    isSizeLevel: isSizeLevel,
+    normalizeSizeLevel: normalizeSizeLevel,
+    isBackgroundTransparency: isBackgroundTransparency,
+    isBorderWidth: isBorderWidth,
+    normalizeBackgroundStyle: normalizeBackgroundStyle,
+    isLightBackground: isLightBackground,
     normalizeId: normalizeId,
     pinnedIds: pinnedIds,
     isDockWindow: isDockWindow,

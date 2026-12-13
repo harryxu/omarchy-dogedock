@@ -24,10 +24,11 @@ PanelWindow {
 
 
   property var dock: null
+  readonly property var preferences: dock ? dock.preferences : null
 
   readonly property string layerNamespace: "omarchy-dock"
-  readonly property string position: dock ? dock.position : "bottom"
-  readonly property bool vertical: dock ? dock.vertical : false
+  readonly property string position: preferences ? preferences.position : "bottom"
+  readonly property bool vertical: preferences ? preferences.vertical : false
   readonly property var monitor: Hyprland.monitorFor(screen)
   readonly property var workspace: monitor ? monitor.activeWorkspace : null
   readonly property int workspaceId: workspace ? workspace.id : -1
@@ -44,21 +45,21 @@ PanelWindow {
     }
     return mode
   }
-  readonly property bool present: !!dock && dock.visibility !== "off"
+  readonly property bool present: !!preferences && preferences.visibility !== "off"
   readonly property bool shown: present && !!workspace && fullscreenMode < fullscreenModeThreshold
   // With auto-hide on, the dock waits off screen until the pointer reaches its
   // edge, and stays while the pointer, a menu, or a drag still needs it.
-  readonly property bool autohide: present && (dock.visibility === "hidden"
-    || (dock.visibility === "first-app" && !!workspace && workspace.toplevels.values.length > 0))
+  readonly property bool autohide: present && (preferences.visibility === "hidden"
+    || (preferences.visibility === "first-app" && !!workspace && workspace.toplevels.values.length > 0))
   property bool revealed: false
   readonly property bool actionMenuOpen: menuItem !== null || settingsMenu || menuExtensionKey.length > 0
   readonly property bool menuOpen: actionMenuOpen || !!anchoredView
   readonly property bool settingsOpen: !!dock && dock.settingsPanel.visible && dock.settingsPanel.screen === screen
   readonly property bool tucked: autohide && !(revealed || menuOpen || settingsOpen || dragging || insertIndex >= 0 || fileDrop.active)
   readonly property bool contentShown: shown && !tucked
-  readonly property bool explicitBlurBackground: dock?.backgroundStyle === "blur"
+  readonly property bool explicitBlurBackground: preferences?.backgroundStyle === "blur"
   readonly property bool blurRequested: explicitBlurBackground
-    || (dock?.backgroundStyle === "system" && dock.systemBlurEnabled && !Style.reduceMotion)
+    || (preferences?.backgroundStyle === "system" && dock.systemBlurEnabled && !Style.reduceMotion)
   readonly property Region backgroundBlurRegion: blurRequested && contentShown && backgroundOpacity > 0 && backgroundOpacity < 1
     && plateBlur.width > 0 && plateBlur.height > 0
     && plateBlur.x < backdropGeometry.width && plateBlur.y < backdropGeometry.height
@@ -72,9 +73,7 @@ PanelWindow {
     return 1 - clear * clear
   }
   readonly property real backgroundTransparency: {
-    var percent = dock?.previewBackgroundTransparency
-    if (percent === undefined || percent < 0)
-      percent = dock?.backgroundTransparency ?? DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
+    var percent = preferences ? preferences.displayedBackgroundTransparency : DockModel.DEFAULT_BACKGROUND_TRANSPARENCY
     return Math.max(0, Math.min(1, percent / 100))
   }
   readonly property real backgroundOpacity: 1 - backgroundTransparency
@@ -85,7 +84,7 @@ PanelWindow {
   // Each size level changes the scale by one tenth, with level 3 at full size.
   readonly property int sizeLevelOffset: 7
   readonly property int sizeScaleDivisor: 10
-  readonly property real sizeScale: dock ? ((dock.previewSizeLevel || dock.sizeLevel) + sizeLevelOffset) / sizeScaleDivisor : 1
+  readonly property real sizeScale: preferences ? (preferences.displayedSizeLevel + sizeLevelOffset) / sizeScaleDivisor : 1
   readonly property int gap: scaled(Style.spacing.xs)
   readonly property int edgeInset: Style.spacing.md
   readonly property int platePadding: scaled(Style.space(7))
@@ -652,12 +651,10 @@ PanelWindow {
         return Util.alpha(Commons.Color.foreground, 0.20 * Math.min(1, window.backgroundOpacity / 0.9))
       }
       border.width: {
-        var preview = window.dock?.previewBorderWidth ?? -1
-        if (preview >= 0) return preview
-        var saved = window.dock?.borderWidth ?? -1
-        return saved >= 0 ? saved : window.defaultBorderWidth
+        var width = window.preferences ? window.preferences.displayedBorderWidth : -1
+        return width >= 0 ? width : window.defaultBorderWidth
       }
-      radius: window.dock?.cornerStyle === "square" ? 0
+      radius: window.preferences?.cornerStyle === "square" ? 0
         : Math.min(window.dockDepth / 2, window.scaled(Math.max(Style.cornerRadius, Style.space(15))))
       antialiasing: radius > 0
     }
@@ -1173,15 +1170,15 @@ PanelWindow {
             visible: window.settingsMenu
             text: modelData[1]
             checked: window.position === modelData[0]
-            onTriggered: window.dock.setPosition(modelData[0])
+            onTriggered: window.preferences.setPosition(modelData[0])
           }
         }
 
         MenuRow {
           visible: window.settingsMenu
           text: Commons.I18n.t("dock.autoHide", qsTr("Auto-hide Dock"))
-          checked: window.dock?.autohide ?? false
-          onTriggered: window.dock.setAutohide(!window.dock.autohide)
+          checked: window.preferences?.autohide ?? false
+          onTriggered: window.preferences.setAutohide(!window.preferences.autohide)
         }
 
         MenuRow {

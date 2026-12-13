@@ -15,6 +15,33 @@ test("Dock preferences normalize edges and respect explicitly empty pins", () =>
   ])
 })
 
+test("Dock size, background, border, and luminance helpers validate bounds and normalize defaults", () => {
+  assert.equal(dock.MAX_SIZE_LEVEL, 6)
+  assert.equal(dock.DEFAULT_BACKGROUND_TRANSPARENCY, 10)
+  assert.equal(dock.MAX_BORDER_WIDTH, 5)
+
+  for (const level of [1, 3, 6]) assert.equal(dock.isSizeLevel(level), true)
+  for (const invalid of [0, 7, -1, 2.5, "3", null, undefined]) {
+    assert.equal(dock.isSizeLevel(invalid), false)
+    assert.equal(dock.normalizeSizeLevel(invalid), 3)
+  }
+  assert.equal(dock.normalizeSizeLevel(5), 5)
+
+  for (const percent of [0, 50, 100]) assert.equal(dock.isBackgroundTransparency(percent), true)
+  for (const invalid of [-1, 101, 12.5, "50", NaN, null]) assert.equal(dock.isBackgroundTransparency(invalid), false)
+
+  for (const width of [0, 2, 5]) assert.equal(dock.isBorderWidth(width), true)
+  for (const invalid of [-1, 6, 1.5, "2", null]) assert.equal(dock.isBorderWidth(invalid), false)
+
+  assert.equal(dock.normalizeBackgroundStyle("translucent"), "translucent")
+  assert.equal(dock.normalizeBackgroundStyle("blur"), "blur")
+  assert.equal(dock.normalizeBackgroundStyle("system"), "system")
+  assert.equal(dock.normalizeBackgroundStyle("other"), "system")
+
+  assert.equal(dock.isLightBackground({ r: 1, g: 1, b: 1 }), true)
+  assert.equal(dock.isLightBackground({ r: 0, g: 0, b: 0 }), false)
+})
+
 test("Terminal windows can map to explicit app IDs and Omarchy TUI launchers", () => {
   const entries = [
     { id: "editor", command: ["/usr/bin/nvim"], runInTerminal: true },

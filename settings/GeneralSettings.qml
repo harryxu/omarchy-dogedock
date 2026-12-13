@@ -8,6 +8,7 @@ ColumnLayout {
   id: page
 
   required property var dock
+  readonly property var preferences: dock ? dock.preferences : null
   readonly property bool compact: width < Style.space(300)
   spacing: compact ? Style.spacing.md : Style.spacing.lg
 
@@ -91,7 +92,7 @@ ColumnLayout {
           width: positionChoices.buttonWidth
           text: modelData.label
           foreground: Commons.Color.popups.text
-          selected: page.dock.position === modelData.value
+          selected: page.preferences.position === modelData.value
           bordered: true
           focusable: true
           Accessible.role: Accessible.RadioButton
@@ -103,7 +104,7 @@ ColumnLayout {
           KeyNavigation.right: positionButtons.itemAt(index + 1)
           KeyNavigation.up: page.compact ? positionButtons.itemAt(index - positionChoices.columns) : KeyNavigation.left
           KeyNavigation.down: page.compact ? positionButtons.itemAt(index + positionChoices.columns) : KeyNavigation.right
-          onClicked: page.dock.setPosition(modelData.value)
+          onClicked: page.preferences.setPosition(modelData.value)
         }
       }
     }
@@ -146,20 +147,20 @@ ColumnLayout {
       SettingsSlider {
         id: sizeSlider
 
-        value: page.dock.sizeLevel
+        objectName: "dockSizeLevel"
+        value: page.preferences.sizeLevel
         minimum: 1
-        maximum: page.dock.maxSizeLevel
+        maximum: page.preferences.maxSizeLevel
         step: 1
         tickCount: maximum - minimum + 1
         tickColor: Commons.Color.popups.background
         Accessible.name: qsTr("Dock size")
         Accessible.description: qsTr("%1 of %2").arg(liveValue).arg(maximum)
         onMoved: function(level) {
-          page.dock.previewSizeLevel = level
+          page.preferences.setPreview("sizeLevel", level)
         }
         onReleased: function(level) {
-          page.dock.setSizeLevel(level)
-          page.dock.previewSizeLevel = 0
+          page.preferences.setSizeLevel(level)
         }
       }
     }
@@ -172,13 +173,11 @@ ColumnLayout {
       if (page.dock.settingsPanel.visible) return
       sizeSlider.dragging = false
       sizeSlider.liveValue = sizeSlider.value
-      page.dock.previewSizeLevel = 0
       transparencySlider.dragging = false
       transparencySlider.liveValue = transparencySlider.value
-      page.dock.previewBackgroundTransparency = -1
       borderWidthSlider.dragging = false
       borderWidthSlider.liveValue = borderWidthSlider.value
-      page.dock.previewBorderWidth = -1
+      if (page.preferences) page.preferences.clearPreviews()
     }
   }
 
@@ -193,7 +192,7 @@ ColumnLayout {
     }
 
     ToggleSwitch {
-      checked: page.dock.autohide
+      checked: page.preferences.autohide
       foreground: Commons.Color.popups.text
       activeFocusOnTab: true
       hasCursor: activeFocus
@@ -205,7 +204,7 @@ ColumnLayout {
       Keys.onReturnPressed: toggled()
       Keys.onEnterPressed: toggled()
       Keys.onSpacePressed: toggled()
-      onToggled: page.dock.setAutohide(!checked)
+      onToggled: page.preferences.setAutohide(!checked)
     }
   }
 
@@ -256,13 +255,13 @@ ColumnLayout {
         { value: "square", label: qsTr("Square") },
         { value: "rounded", label: qsTr("Rounded") }
       ]
-      value: page.dock.cornerStyle
+      value: page.preferences.cornerStyle
       Accessible.role: Accessible.ComboBox
       Accessible.name: label
       onChanged: function(style) {
         // Keep the trigger bound to the saved preference after Dropdown assigns its value.
-        cornerStyleDropdown.value = Qt.binding(function() { return page.dock.cornerStyle })
-        page.dock.setCornerStyle(style)
+        cornerStyleDropdown.value = Qt.binding(function() { return page.preferences.cornerStyle })
+        page.preferences.setCornerStyle(style)
       }
     }
   }
@@ -291,12 +290,12 @@ ColumnLayout {
         { value: "blur", label: qsTr("Blur") },
         { value: "system", label: qsTr("Follow system") }
       ]
-      value: page.dock.backgroundStyle
+      value: page.preferences.backgroundStyle
       Accessible.role: Accessible.ComboBox
       Accessible.name: label
       onChanged: function(style) {
-        backgroundStyleDropdown.value = Qt.binding(function() { return page.dock.backgroundStyle })
-        page.dock.setBackgroundStyle(style)
+        backgroundStyleDropdown.value = Qt.binding(function() { return page.preferences.backgroundStyle })
+        page.preferences.setBackgroundStyle(style)
       }
     }
   }
@@ -327,18 +326,17 @@ ColumnLayout {
       readonly property string percentText: qsTr("%1%").arg(liveValue)
 
       objectName: "dockBackgroundTransparency"
-      value: page.dock.backgroundTransparency
+      value: page.preferences.backgroundTransparency
       minimum: 0
       maximum: 100
       step: 1
       Accessible.name: transparencyLabel.text
       Accessible.description: percentText
       onMoved: function(percent) {
-        page.dock.previewBackgroundTransparency = percent
+        page.preferences.setPreview("backgroundTransparency", percent)
       }
       onReleased: function(percent) {
-        page.dock.setBackgroundTransparency(percent)
-        page.dock.previewBackgroundTransparency = -1
+        page.preferences.setBackgroundTransparency(percent)
       }
     }
   }
@@ -369,28 +367,25 @@ ColumnLayout {
       readonly property string widthText: qsTr("%1 px").arg(liveValue)
 
       objectName: "dockBorderWidth"
-      value: page.dock.borderWidth >= 0 ? page.dock.borderWidth
+      value: page.preferences.borderWidth >= 0 ? page.preferences.borderWidth
         : page.dock.dockOn(page.dock.settingsPanel.screen)?.defaultBorderWidth ?? 1
       minimum: 0
-      maximum: page.dock.maxBorderWidth
+      maximum: page.preferences.maxBorderWidth
       step: 1
       tickCount: maximum - minimum + 1
       tickColor: Commons.Color.popups.background
       Accessible.name: borderWidthLabel.text
       Accessible.description: widthText
       onMoved: function(width) {
-        page.dock.previewBorderWidth = width
+        page.preferences.setPreview("borderWidth", width)
       }
       onReleased: function(width) {
-        page.dock.setBorderWidth(width)
-        page.dock.previewBorderWidth = -1
+        page.preferences.setBorderWidth(width)
       }
     }
   }
 
   Component.onDestruction: {
-    if (!page.dock) return
-    page.dock.previewBackgroundTransparency = -1
-    page.dock.previewBorderWidth = -1
+    if (page.preferences) page.preferences.clearPreviews()
   }
 }
