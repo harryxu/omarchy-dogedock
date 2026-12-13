@@ -9,6 +9,7 @@ Item {
   id: root
 
   property var configured
+  property var preferences: null
   property alias model: iconModel
 
   readonly property var builtIns: [
@@ -19,12 +20,13 @@ Item {
     { id: "modifier-keys", label: qsTr("Modifier Keys") }
   ]
   readonly property var builtInIds: builtIns.map(function(extension) { return extension.id })
-  readonly property var entries: readEntries(configured)
+  readonly property var entries: Settings.readEntries(configured, root.warn)
   readonly property var settingsSources: builtInIds.map(sourceFor).filter(function(source) { return !!source })
     .concat(sources.filter(function(source) { return source.external }))
   property bool importing: false
-  property string importError: ""
-  signal importValidated(string reference)
+  property bool persisting: false
+  readonly property bool saving: importing || persisting
+  property string saveError: ""
 
   property var sources: []
   property var instances: Object.create(null)
@@ -52,20 +54,61 @@ Item {
     return entry ? entry.icon : null
   }
 
-  function importDirectory(directory) {
-    if (importing) return
-    importError = ""
+  function setEnabled(reference, enabled) {
+    var source = sourceFor(reference)
+    if (source && typeof enabled === "boolean")
+      commitExtensions({ reference: source.reference, action: "setEnabled", enabled: enabled, allowCreate: !source.external })
+  }
+
+  function addExternal(directory) {
+    if (saving) return
+    saveError = ""
     if (typeof directory !== "string" || !directory.startsWith("/") || /\x00/.test(directory)) {
-      importError = qsTr("Choose a local extension directory.")
+      saveError = qsTr("Choose a local extension directory.")
       return
     }
-    directory = directory.replace(/\/+$/, "") || "/"
+    directory = Settings.normalizeReference(directory)
     if (sourceFor(directory)) {
-      importError = qsTr("That extension directory is already in the list.")
+      saveError = qsTr("That extension directory is already in the list.")
       return
     }
     importing = true
     importReader.createObject(root, { directory: directory + (directory === "/" ? "" : "/") })
+  }
+
+  function removeExternal(reference) {
+    var source = sourceFor(reference)
+    if (saving || !source || !source.external) return
+    saveError = ""
+    commitExtensions({ reference: source.reference, action: "remove" })
+  }
+
+  function setSetting(reference, key, value) {
+    var source = sourceFor(reference)
+    if (!source || !source.configuredEnabled) return
+    var field = source.fields.find(function(field) { return field.key === key })
+    if (!field) return
+    var checked = Settings.check(field, field.multiple ? Array.from(value) : value, field.default)
+    if (!checked.invalid)
+      commitExtensions({ reference: source.reference, action: "setSetting", key: key, value: checked.value })
+  }
+
+  function commitExtensions(options) {
+    if (persisting || !preferences) return
+    persisting = true
+    saveError = ""
+    var next
+    try {
+      next = Settings.mutateExtensions(preferences.rawExtensions, preferences.defaultExtensions, options)
+    } catch (error) {
+      persisting = false
+      saveError = qsTr("Could not save extension settings.")
+      return
+    }
+    preferences.saveExtensions(next, function(success) {
+      persisting = false
+      if (!success) root.saveError = qsTr("Could not save extension settings.")
+    })
   }
 
   Component {
@@ -85,57 +128,24 @@ Item {
           var component = Qt.createComponent(manifest.entryUrl, Component.PreferSynchronous)
           if (!component || component.status !== Component.Ready)
             throw new Error(component ? component.errorString() : qsTr("Could not load QML entry point."))
-          root.importValidated(directory.replace(/\/+$/, "") || "/")
+          root.commitExtensions({
+            reference: Settings.normalizeReference(directory),
+            action: "addExternal",
+            enabled: true,
+            allowCreate: true
+          })
         } catch (error) {
-          root.importError = qsTr("Could not add extension: %1").arg(String(error))
+          root.saveError = qsTr("Could not add extension: %1").arg(String(error))
         }
         root.importing = false
         candidate.destroy()
       }
       onLoadFailed: {
-        root.importError = qsTr("Could not read manifest.json in the selected directory. Choose an extension directory and try again.")
+        root.saveError = qsTr("Could not read manifest.json in the selected directory. Choose an extension directory and try again.")
         root.importing = false
         candidate.destroy()
       }
     }
-  }
-
-  function readEntries(configured) {
-    var entries = new Map()
-    if (!Array.isArray(configured)) {
-      if (configured !== undefined) warn("extensions", "expected an array")
-      return []
-    }
-    for (var value of configured) {
-      var enabled = true
-      var settings
-      if (Util.isPlainObject(value)) {
-        var hasId = value.id !== undefined
-        var hasPath = value.path !== undefined
-        if (hasId === hasPath
-          || (hasId && (typeof value.id !== "string" || !value.id || value.id.startsWith("/")))
-          || (hasPath && (typeof value.path !== "string" || !value.path.startsWith("/")))
-          || (value.enabled !== undefined && typeof value.enabled !== "boolean")) {
-          warn(value, "expected a built-in id or absolute path and an optional boolean enabled")
-          continue
-        }
-        enabled = value.enabled !== false
-        settings = value.settings
-        value = hasId ? value.id : value.path
-      } else {
-        settings = undefined
-      }
-      if (typeof value !== "string" || !value) {
-        warn(value, "expected a built-in ID or an absolute directory path")
-        continue
-      }
-      var reference = value.startsWith("/") ? value.replace(/\/+$/, "") || "/" : value
-      var previous = entries.get(reference)
-      if (previous && (previous.enabled || !enabled)) continue
-      entries.delete(reference)
-      entries.set(reference, { reference: reference, enabled: enabled, settings: settings })
-    }
-    return Array.from(entries.values())
   }
 
   function syncSources() {

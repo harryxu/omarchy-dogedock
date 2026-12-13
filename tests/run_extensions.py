@@ -1,6 +1,7 @@
-"""Run DogeDock integration tests against an isolated Quickshell instance."""
+"""Run DogeDock integration tests against isolated Quickshell instances."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,9 @@ from gi.repository import Gio
 
 REPO = Path(__file__).resolve().parents[1]
 TESTS = REPO / "tests"
+PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII="
+)
 
 
 def external_entry(root, **settings):
@@ -29,57 +33,87 @@ def write_json(path, value):
     path.write_text(json.dumps(value) + "\n", encoding="utf-8")
 
 
-def prepare_fixture(root):
-    # Substitute compositor surfaces in the fixture only. The Dock window and
-    # service, launcher, settings, and extensions run as QML.
+def base_environment(root, bin_dir, omarchy, config_home):
+    environment = os.environ | {
+        "DOGEDOCK_PROC_ROOT": str(root / "proc"),
+        "DOGEDOCK_SYS_INPUT": str(root / "keyboards"),
+        "DOGEDOCK_TEST_ROOT": str(root),
+        "HYPRLAND_INSTANCE_SIGNATURE": "dogedock-test",
+        "HOME": str(root / "home"),
+        "OMARCHY_PATH": str(omarchy),
+        "PATH": f"{bin_dir}:{os.environ['PATH']}",
+        "QML_IMPORT_PATH": str(root),
+        "QT_QPA_PLATFORM": "offscreen",
+        "QT_QPA_PLATFORMTHEME": "",
+        "QT_QUICK_BACKEND": "software",
+        "XDG_CACHE_HOME": str(root / "cache"),
+        "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CONFIG_HOME": str(config_home),
+        "XDG_RUNTIME_DIR": str(root / "runtime"),
+        "XDG_STATE_HOME": str(root / "home/.local/state"),
+    }
+    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+        environment.pop(name, None)
+    return environment
+
+
+def prepare_fixture(root, initial_position="left", private_settings=None, need_appimage=False):
+    root.mkdir(parents=True, exist_ok=True)
     plugin = root / "DogeDock"
     plugin.mkdir()
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
-        "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "DockPopupMenu.qml", "DockView.qml", "DockWindow.qml", "FileDrop.py",
+        "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "DockPopupMenu.qml", "DockView.qml", "DockWindow.qml",
+        "DockConfirmDialog.qml", "DockOverlaySurface.qml", "DockProcess.qml", "AppGrid.qml", "AppGridOverlay.qml", "FileDrop.py",
         "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImages.qml", "DesktopLauncher.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
-    bundle = root / ".mount_portable editor"
-    bundle.mkdir()
-    no_icon_bundle = root / ".mount_no_icon"
-    no_icon_bundle.mkdir()
-    (no_icon_bundle / "AppRun").touch()
-    for pid, executable in ((101, bundle / "portable-editor"), (102, root / "background-helper"),
-                            (103, no_icon_bundle / "portable-no-icon")):
-        process = root / "proc" / str(pid)
-        process.mkdir(parents=True)
-        (process / "exe").symlink_to(executable)
-    (bundle / "AppRun").touch()
-    (bundle / "portable-editor.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=Portable Editor\nExec=AppRun\n", encoding="utf-8",
-    )
-    image = root / "Portable # Editor 100%.AppImage"
-    image.write_bytes(b"\x7fELF\0\0\0\0AI\x02")
-    image.chmod(0o755)
-    (root / "proc/103/environ").write_bytes(os.fsencode(f"APPDIR={no_icon_bundle}\0APPIMAGE={image}\0"))
-    process = root / "proc/101"
-    (process / "environ").write_bytes(b"")
-    (process / "cwd").symlink_to(root, target_is_directory=True)
-    mount = str(bundle).replace(" ", r"\040")
-    source = image.name.replace(" ", r"\040")
-    (process / "mountinfo").write_text(
-        f"286 201 0:91 / {mount} ro - fuse.AppImage {source} ro\n", encoding="utf-8",
-    )
-    app_grid = (REPO / "AppGrid.qml").read_text(encoding="utf-8")
-    app_grid = app_grid.replace("PanelWindow {", "FloatingWindow {")
-    app_grid = re.sub(
-        r"(?m)^    (?:anchors \{ left: true; top: true \}|(?:margins\.\w+|WlrLayershell\.\w+|exclusionMode):.*)\n",
-        "", app_grid,
-    )
-    app_grid = re.sub(r"(?ms)^    HyprlandFocusGrab \{.*?^    \}\n", "", app_grid)
-    (plugin / "AppGrid.qml").write_text(app_grid, encoding="utf-8")
     for directory in ("settings", "extensions"):
         shutil.copytree(REPO / directory, plugin / directory)
-    modifier_extension = plugin / "extensions/modifier-keys/ModifierKeys.py"
-    modifier_extension.write_text(modifier_extension.read_text(encoding="utf-8").replace(
-        'Path("/sys/class/input")', 'Path(os.environ["DOGEDOCK_TEST_ROOT"]) / "keyboards"',
-    ), encoding="utf-8")
+    for path in (TESTS / "qml").glob("*.qml"):
+        shutil.copy2(path, root / path.name)
+
+    omarchy = Path(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy")
+    for module in ("Commons", "Ui"):
+        target = omarchy / "shell" / module
+        if not (target / "qmldir").is_file():
+            raise RuntimeError(f"Omarchy QML module is missing: {target}")
+        (root / module).symlink_to(target, target_is_directory=True)
+    (root / "qs").symlink_to(omarchy / "shell", target_is_directory=True)
+
+    if need_appimage:
+        bundle = root / ".mount_portable editor"
+        bundle.mkdir()
+        no_icon_bundle = root / ".mount_no_icon"
+        no_icon_bundle.mkdir()
+        (no_icon_bundle / "AppRun").touch()
+        for pid, executable in ((101, bundle / "portable-editor"), (102, root / "background-helper"),
+                                (103, no_icon_bundle / "portable-no-icon")):
+            process = root / "proc" / str(pid)
+            process.mkdir(parents=True)
+            (process / "exe").symlink_to(executable)
+        (bundle / "AppRun").touch()
+        (bundle / "portable-editor.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Portable Editor\nExec=AppRun\n", encoding="utf-8",
+        )
+        image = root / "Portable # Editor 100%.AppImage"
+        image.write_bytes(b"\x7fELF\0\0\0\0AI\x02")
+        image.chmod(0o755)
+        (root / "proc/103/environ").write_bytes(os.fsencode(f"APPDIR={no_icon_bundle}\0APPIMAGE={image}\0"))
+        process = root / "proc/101"
+        (process / "environ").write_bytes(b"")
+        (process / "cwd").symlink_to(root, target_is_directory=True)
+        mount = str(bundle).replace(" ", r"\040")
+        source = image.name.replace(" ", r"\040")
+        (process / "mountinfo").write_text(
+            f"286 201 0:91 / {mount} ro - fuse.AppImage {source} ro\n", encoding="utf-8",
+        )
+        subprocess.run([
+            "/usr/bin/magick", "-size", "512x256", "xc:none", "-fill", "#b04020",
+            "-draw", "rectangle 64,64 448,192", f"PNG32:{bundle / 'portable.png'}",
+        ], check=True, timeout=5)
+        (bundle / ".DirIcon").symlink_to("portable.png")
+
     keyboards = []
     for index, (label, vendor) in enumerate((("First Keyboard", "05ac"), ("Second Keyboard", "245a"))):
         device = root / "keyboards" / f"event{index}" / "device"
@@ -91,23 +125,8 @@ def prepare_fixture(root):
         keyboards.append({"name": label.lower().replace(" ", "-"), "rules": "", "model": "",
                           "layout": "us", "variant": "", "options": ""})
     write_json(root / "hyprland-keyboards.json", {"keyboards": keyboards})
-    for name in ("DockForceQuit.qml", "DockAppImages.qml", "extensions/trash/TrashConfirmation.qml"):
-        path = plugin / name
-        dialog = path.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
-        dialog = re.sub(r"(?m)^ +(?:WlrLayershell\.\w+|exclusionMode):.*\n", "", dialog)
-        dialog = re.sub(r"(?ms)^( +)HyprlandFocusGrab \{.*?^\1\}\n", "", dialog)
-        path.write_text(dialog, encoding="utf-8")
-    copy_helper = plugin / "extensions/folders/FolderCopy.py"
-    copy_helper.write_text(
-        copy_helper.read_text(encoding="utf-8").replace(
-            'if __name__ == "__main__":',
-            'if __name__ == "__main__":\n    assert len(sys.argv) == 1, "Copy paths must stay out of argv"',
-        ),
-        encoding="utf-8",
-    )
 
     shutil.copytree(REPO / "examples/helloext", root / "Hello # extension %")
-
     shutil.copytree(REPO / "examples/helloext", root / "Duplicate hello")
 
     custom_settings = root / "Custom settings"
@@ -259,7 +278,7 @@ QtObject {
             "left", "centerBegin", "center", "centerEnd", "right",
         )}}, "plugins": [], "idle": {"lock": 300},
         "dock": {
-            "position": "left", "pinned": ["example.desktop"],
+            "position": initial_position, "pinned": ["example.desktop"],
             "sizeLevel": 5, "extensions": ["folders"],
         },
     })
@@ -275,25 +294,17 @@ QtObject {
     ])
     wallpapers = root / "Pictures # 100%"
     wallpapers.mkdir()
-    png = base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII="
-    )
-    subprocess.run([
-        "/usr/bin/magick", "-size", "512x256", "xc:none", "-fill", "#b04020",
-        "-draw", "rectangle 64,64 448,192", f"PNG32:{bundle / 'portable.png'}",
-    ], check=True, timeout=5)
-    (bundle / ".DirIcon").symlink_to("portable.png")
     for name in ("A # first.png", "B % second.PNG", "C third.png"):
-        (wallpapers / name).write_bytes(png)
-    (root / "Menu # image.png").write_bytes(png)
-    (root / "Drop # image.png").write_bytes(png)
+        (wallpapers / name).write_bytes(PNG_1X1)
+    (root / "Menu # image.png").write_bytes(PNG_1X1)
+    (root / "Drop # image.png").write_bytes(PNG_1X1)
     (root / "Duplicate").mkdir(exist_ok=True)
-    (root / "Duplicate" / "Current.PNG").write_bytes(png + b"duplicate")
+    (root / "Duplicate" / "Current.PNG").write_bytes(PNG_1X1 + b"duplicate")
     (root / "Menu # directory").mkdir()
-    (root / "Menu # directory" / "Current.PNG").write_bytes(png)
+    (root / "Menu # directory" / "Current.PNG").write_bytes(PNG_1X1)
     (wallpapers / "0 fake.png").write_text("Not an image", encoding="utf-8")
     (wallpapers / "Nested").mkdir()
-    (wallpapers / "Nested" / "0 nested.png").write_bytes(png)
+    (wallpapers / "Nested" / "0 nested.png").write_bytes(PNG_1X1)
     (root / "trash-count").write_text("0", encoding="utf-8")
     (root / "résumé # notes.txt").write_text("Example text\n", encoding="utf-8")
     applications = root / "data/applications"
@@ -317,8 +328,24 @@ QtObject {
         "[Desktop Entry]\nType=Application\nName=System App\nExec=true\n", encoding="utf-8",
     )
     (root / "runtime").mkdir(mode=0o700)
-    shutil.copy2(TESTS / "Extensions.qml", root / "shell.qml")
-    return config, bin_dir
+
+    config_home = root / "config # home"
+    private_config = config_home / "harryxu.dogedock/settings.json"
+    switcher_config = config_home / "omarchy"
+    switcher_config.mkdir(parents=True)
+    if private_settings is not None:
+        private_config.parent.mkdir(parents=True, exist_ok=True)
+        write_json(private_config, private_settings)
+    (config_home / "hypr").mkdir()
+    (config_home / "hypr/hyprland.lua").write_text("-- Test Hyprland settings\n", encoding="utf-8")
+    (config_home / "mimeapps.list").write_text(
+        "[Default Applications]\ninode/directory=example.FileManager.desktop;\n", encoding="utf-8",
+    )
+    (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
+    write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
+
+    environment = base_environment(root, bin_dir, omarchy, config_home)
+    return config, private_config, switcher_config, config_home, environment
 
 
 def check_folio_launcher_reveal(root, lookup, launcher):
@@ -383,47 +410,19 @@ def check_rejected_app_image_icons(root, environment, helper):
         assert not (data / "icons").exists(), target
 
 
-def run(root):
-    config, bin_dir = prepare_fixture(root)
-    omarchy = Path(os.environ.get("OMARCHY_PATH") or "/usr/share/omarchy")
-    for module in ("Commons", "Ui"):
-        target = omarchy / "shell" / module
-        if not (target / "qmldir").is_file():
-            raise RuntimeError(f"Omarchy QML module is missing: {target}")
-        (root / module).symlink_to(target, target_is_directory=True)
-    (root / "qs").symlink_to(omarchy / "shell", target_is_directory=True)
-
-    config_home = root / "config # home"
-    private_config = config_home / "harryxu.dogedock/settings.json"
-    switcher_config = config_home / "omarchy"
-    switcher_config.mkdir(parents=True)
-    (config_home / "hypr").mkdir()
-    (config_home / "hypr/hyprland.lua").write_text("-- Test Hyprland settings\n", encoding="utf-8")
-    (config_home / "mimeapps.list").write_text(
-        "[Default Applications]\ninode/directory=example.FileManager.desktop;\n", encoding="utf-8",
+def run_quickshell(root, entry, expected_marker, environment):
+    result = subprocess.run(
+        ["quickshell", "--no-color", "-p", str(root / entry)],
+        env=environment, timeout=25, check=True, text=True, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
     )
-    (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
-    write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
-    environment = os.environ | {
-        "DOGEDOCK_PROC_ROOT": str(root / "proc"),
-        "DOGEDOCK_TEST_ROOT": str(root),
-        "HYPRLAND_INSTANCE_SIGNATURE": "dogedock-test",
-        "HOME": str(root / "home"),
-        "OMARCHY_PATH": str(omarchy),
-        "PATH": f"{bin_dir}:{os.environ['PATH']}",
-        "QML_IMPORT_PATH": str(root),
-        "QT_QPA_PLATFORM": "offscreen",
-        "QT_QPA_PLATFORMTHEME": "",
-        "QT_QUICK_BACKEND": "software",
-        "XDG_CACHE_HOME": str(root / "cache"),
-        "XDG_DATA_HOME": str(root / "data"),
-        "DOGEDOCK_TEST_EXTENSIONS": json.dumps(["trash", external_entry(root), str(root / "Invalid settings")]),
-        "XDG_CONFIG_HOME": str(config_home),
-        "XDG_RUNTIME_DIR": str(root / "runtime"),
-        "XDG_STATE_HOME": str(root / "home/.local/state"),
-    }
-    for name in ("WAYLAND_DISPLAY", "DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
-        environment.pop(name, None)
+    if expected_marker not in result.stdout:
+        raise RuntimeError(f"Quickshell exited before {expected_marker} finished:\n{result.stdout}")
+    return result.stdout
+
+
+def run_core_suite(root):
+    config, private_config, _, _, environment = prepare_fixture(root, need_appimage=True)
     with subprocess.Popen(["sleep", "35"]) as app, subprocess.Popen(["sleep", "35"]) as title_matched_app:
         try:
             environment["DOGEDOCK_TEST_APP_PID"] = str(app.pid)
@@ -432,14 +431,7 @@ def run(root):
             subprocess.run([sys.executable, str(REPO / "ForceQuit.py"), "kill",
                             json.dumps({app.pid: "0"})], check=True, timeout=5)
             assert app.poll() is None, "Force quit signaled a process with a stale identity"
-            result = subprocess.run(
-                ["quickshell", "--no-color", "-p", str(root / "shell.qml")],
-                env=environment, timeout=25, check=True, text=True, stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-            )
-            print(result.stdout, end="")
-            if "PASS: DogeDock extension integration" not in result.stdout:
-                raise RuntimeError("Quickshell exited before the integration assertions finished")
+            stdout = run_quickshell(root, "CoreDock.qml", "PASS: DogeDock core integration", environment)
             assert app.wait(timeout=2) == -signal.SIGKILL, "The confirmed action must force quit the fixture app"
             assert title_matched_app.poll() is None, "Force Quit must leave the title-matched process running"
         finally:
@@ -511,11 +503,49 @@ def run(root):
     settings = json.loads(private_config.read_text(encoding="utf-8"))
     assert settings == {
         "sizeLevel": 6, "cornerStyle": "rounded", "backgroundTransparency": 65, "future": "preserve this",
-        "backgroundStyle": "system", "borderWidth": 5,
+        "backgroundStyle": "system", "borderWidth": 5, "extensions": [],
+    }, settings
+
+    calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+    reveals = [args for args in calls if args[0] == "gdbus"]
+    assert len(reveals) == 1 and reveals[0][-3] == "org.freedesktop.FileManager1.ShowItems", reveals
+    assert reveals[0][reveals[0].index("--dest") + 1] == "example.FileManager", reveals
+    assert reveals[0][-2] == repr([launcher.as_uri()]), reveals
+    assert [args for args in calls if args[0] == "gio"] == [["gio", "open", (root / "data/applications").as_uri()]], calls
+    notices = {args[-2]: args[-1] for args in calls if args[0] == "notify-send"}
+    assert len(notices) == 1 and "Keep in Dock" in notices["AppImage launcher created"], notices
+    return stdout
+
+
+def run_extension_host_suite(root):
+    initial_settings = {
+        "future": "preserve this",
+        "extensions": ["trash", external_entry(root), str(root / "Invalid settings")],
+    }
+    _, private_config, _, _, environment = prepare_fixture(root, initial_position="right", private_settings=initial_settings)
+    stdout = run_quickshell(root, "ExtensionHost.qml", "PASS: DogeDock extension host integration", environment)
+    settings = json.loads(private_config.read_text(encoding="utf-8"))
+    assert settings == {
+        "future": "preserve this",
         "extensions": [
-            {"id": "trash", "enabled": True},
+            "trash",
             external_entry(root, show=False, limit=15, palette="cool"),
             str(root / "Invalid settings"),
+        ],
+    }, settings
+    assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
+    return stdout
+
+
+def run_builtin_suite(root):
+    _, private_config, switcher_config, config_home, environment = prepare_fixture(
+        root, initial_position="right", private_settings={"extensions": ["trash"]},
+    )
+    stdout = run_quickshell(root, "BuiltinExtensions.qml", "PASS: DogeDock builtin extensions integration", environment)
+    settings = json.loads(private_config.read_text(encoding="utf-8"))
+    assert settings == {
+        "extensions": [
+            {"id": "trash", "enabled": True},
             {"id": "folders", "enabled": True, "settings": {"directories": [
                 str(root / "Second folder"), str(root / "First # folder % ready"),
             ]}},
@@ -533,7 +563,7 @@ def run(root):
     assert (config_home / "hypr/modifier-keys.lua").read_text() == "-- harryxu.modifier-keys {}\n"
     original, load_line = (config_home / "hypr/hyprland.lua").read_text().splitlines()
     assert original == "-- Test Hyprland settings" and load_line.endswith(" -- harryxu.modifier-keys")
-    assert (root / "Hello # extension %" / "HelloExt.qml").is_file(), "Removal must preserve source files"
+
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     wallpaper_calls = [args for args in calls if args[0] == "omarchy"]
     assert len(wallpaper_calls) == 11, wallpaper_calls
@@ -560,10 +590,6 @@ def run(root):
         "directory": str(root / "Menu # directory"), "minutes": 15, "order": "filename", "showDockIcon": False,
         "showWallpaperPreview": False,
     }, wallpaper
-    reveals = [args for args in calls if args[0] == "gdbus"]
-    assert len(reveals) == 1 and reveals[0][-3] == "org.freedesktop.FileManager1.ShowItems", reveals
-    assert reveals[0][reveals[0].index("--dest") + 1] == "example.FileManager", reveals
-    assert reveals[0][-2] == repr([launcher.as_uri()]), reveals
     folio_opens = [args for args in calls if args[0] == "folio"]
     trash_path = root / "data/Trash/files"
     assert len(folio_opens) == 1 and len(folio_opens[0]) == 2, folio_opens
@@ -575,7 +601,6 @@ def run(root):
         ["gio", "open", (root / "First # folder % ready" / "Nested # folder").as_uri()],
         ["gio", "open", (root / "First # folder % ready" / "Nested # folder" / "notes %20.txt").as_uri()],
         ["gio", "open", (root / "Pictures # 100%").as_uri()],
-        ["gio", "open", (root / "data/applications").as_uri()],
         ["gio", "open", "trash:///"],
         ["gio", "trash", "--", "file:///example/direct-empty"],
         ["gio", "trash", "--", "file:///example/keep%20spaces", "file:///example/failed"],
@@ -585,9 +610,8 @@ def run(root):
         ["gio", "trash", "--empty"],
     ], calls
     notices = {args[-2]: args[-1] for args in calls if args[0] == "notify-send"}
-    assert len(notices) == 6 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
+    assert len(notices) == 5 and "&lt;failed&gt;" in notices["Could not move some items to the Trash."], notices
     assert notices["Could not open the Trash."] == "", notices
-    assert "Keep in Dock" in notices["AppImage launcher created"], notices
     assert "Some dropped files could not be added." in notices["Wallpaper"], notices
     assert notices["Folder is unavailable."].endswith("Unavailable &lt;folder&gt;"), notices
     copy_failure = notices["Could not copy some files."]
@@ -597,6 +621,19 @@ def run(root):
     assert source.read_text() == (destination / source.name).read_text() == "dropped file"
     assert (destination / "top-level.txt").read_text() == ""
     assert not (root / "Second folder" / source.name).exists()
+    return stdout
+
+
+def run(root):
+    suites = (
+        ("core", run_core_suite),
+        ("extension-host", run_extension_host_suite),
+        ("builtin", run_builtin_suite),
+    )
+    with ThreadPoolExecutor(max_workers=len(suites)) as pool:
+        futures = [(name, pool.submit(runner, root / name)) for name, runner in suites]
+        for _, future in futures:
+            print(future.result(), end="")
     print("PASS: saved settings, folder and Trash actions, and failure notifications")
 
 

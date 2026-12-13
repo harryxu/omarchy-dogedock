@@ -77,3 +77,109 @@ function resolve(fields, saved) {
   }
   return { values: values, invalid: invalid }
 }
+
+function normalizeReference(reference) {
+  if (typeof reference !== "string" || !reference) return ""
+  return reference.startsWith("/") ? reference.replace(/\/+$/, "") || "/" : reference
+}
+
+function entryReference(entry) {
+  if (typeof entry === "string") return normalizeReference(entry)
+  if (!isObject(entry)) return null
+  var hasId = Object.prototype.hasOwnProperty.call(entry, "id")
+  var hasPath = Object.prototype.hasOwnProperty.call(entry, "path")
+  if (hasId === hasPath) return null
+  var raw = hasPath ? entry.path : entry.id
+  return typeof raw === "string" && raw ? normalizeReference(raw) : null
+}
+
+function parseEntry(value, warn) {
+  var enabled = true
+  var settings
+  if (isObject(value)) {
+    var hasId = value.id !== undefined
+    var hasPath = value.path !== undefined
+    if (hasId === hasPath
+      || (hasId && (typeof value.id !== "string" || !value.id || value.id.startsWith("/")))
+      || (hasPath && (typeof value.path !== "string" || !value.path.startsWith("/")))
+      || (value.enabled !== undefined && typeof value.enabled !== "boolean")) {
+      if (typeof warn === "function") warn(value, "expected a built-in id or absolute path and an optional boolean enabled")
+      return null
+    }
+    enabled = value.enabled !== false
+    settings = value.settings
+    value = hasId ? value.id : value.path
+  }
+  if (typeof value !== "string" || !value) {
+    if (typeof warn === "function") warn(value, "expected a built-in ID or an absolute directory path")
+    return null
+  }
+  return { reference: normalizeReference(value), enabled: enabled, settings: settings }
+}
+
+function readEntries(configured, warn) {
+  var entries = new Map()
+  if (!Array.isArray(configured)) {
+    if (configured !== undefined && typeof warn === "function") warn("extensions", "expected an array")
+    return []
+  }
+  for (var value of configured) {
+    var entry = parseEntry(value, warn)
+    if (!entry) continue
+    var previous = entries.get(entry.reference)
+    if (previous && (previous.enabled || !entry.enabled)) continue
+    entries.delete(entry.reference)
+    entries.set(entry.reference, entry)
+  }
+  return Array.from(entries.values())
+}
+
+function mutateExtensions(current, defaults, options) {
+  var source = current === undefined || current === null ? defaults : current
+  if (!Array.isArray(source)) throw new Error("extensions must be an array")
+  var targetRef = normalizeReference(options && options.reference)
+  if (!targetRef) throw new Error("invalid extension reference")
+  var baseEntry = targetRef.startsWith("/") ? { path: targetRef } : { id: targetRef }
+  var action = options.action
+
+  function applyMutation(entry) {
+    var next = typeof entry === "string" ? Object.assign({}, baseEntry) : Object.assign({}, entry)
+    if (action === "setEnabled" || action === "addExternal") {
+      next.enabled = options.enabled === true
+    } else if (action === "setSetting") {
+      next.settings = Object.assign({}, isObject(next.settings) ? next.settings : {})
+      next.settings[options.key] = options.value
+    }
+    return next
+  }
+
+  if (action === "remove") {
+    return source.filter(function(entry) { return entryReference(entry) !== targetRef })
+  }
+
+  var matched = false
+  var result = source.map(function(entry) {
+    if (entryReference(entry) !== targetRef) return entry
+    matched = true
+    return applyMutation(entry)
+  })
+  if (!matched) {
+    if (options.allowCreate) result.push(applyMutation(baseEntry))
+    else throw new Error("extension entry was removed")
+  }
+  return result
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    isObject: isObject,
+    readFields: readFields,
+    itemValue: itemValue,
+    check: check,
+    resolve: resolve,
+    normalizeReference: normalizeReference,
+    parseEntry: parseEntry,
+    readEntries: readEntries,
+    mutateExtensions: mutateExtensions
+  }
+}

@@ -26,5 +26,7 @@ def copy_files(directory, uris):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 1:
+        sys.exit("Copy paths must stay out of argv")
     request = json.load(sys.stdin.buffer)
     sys.exit(copy_files(request["directory"], request["uris"]))

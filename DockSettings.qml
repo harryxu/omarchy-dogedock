@@ -14,6 +14,7 @@ Scope {
     { id: "trash", enabled: true },
     { id: "folders", enabled: true, settings: { directories: [Quickshell.env("HOME") + "/Downloads"] } }
   ]
+  readonly property var rawExtensions: privateConfig ? privateConfig.extensions : undefined
   readonly property var configuredExtensions: privateConfig
     ? (privateConfig.extensions === undefined ? defaultExtensions : privateConfig.extensions) : undefined
   readonly property var pinnedIds: pendingPins || DockModel.pinnedIds(dockConfig, defaultDockConfig)
@@ -38,8 +39,6 @@ Scope {
     ? pendingFields.backgroundTransparency : savedBackgroundTransparency
   readonly property int displayedBackgroundTransparency: Object.prototype.hasOwnProperty.call(previewFields, "backgroundTransparency")
     ? previewFields.backgroundTransparency : backgroundTransparency
-  property bool savingExtension: false
-  property string extensionSaveError: ""
 
   function setPosition(position) {
     dockPreferenceWriter.enqueue(["omarchy-dock", "position", position])
@@ -109,26 +108,6 @@ Scope {
   function clearPreviews() {
     if (Object.keys(root.previewFields).length === 0) return
     root.previewFields = ({})
-  }
-
-  // Callers resolve the extension reference and validate its manifest settings.
-  function setExtensionEnabled(reference, enabled) {
-    if (typeof enabled !== "boolean") return
-    writeExtension(reference, ".enabled = $value", enabled, "", !reference.startsWith("/"))
-  }
-
-  function addExternalExtension(reference) {
-    writeExtension(reference, ".enabled = $value", true, "", true)
-  }
-
-  function removeExternalExtension(reference) {
-    if (!reference.startsWith("/")) return
-    writeExtension(reference, "", null, "", false, true)
-  }
-
-  function setExtensionSetting(reference, key, value) {
-    writeExtension(reference, '.settings |= ((if type == "object" then . else {} end) | .[$key] = $value)',
-      value, key, false)
   }
 
   // A user plugin receives a scoped Shell API. Read the same preference files
@@ -222,7 +201,7 @@ Scope {
   property var pendingFields: ({})
   property var previewFields: ({})
   property var fieldWriteState: ({})
-  property bool extensionReloadPending: false
+  property var pendingExtensionReload: null
 
   function isValidField(key, value) {
     if (key === "sizeLevel") return DockModel.isSizeLevel(value)
@@ -261,7 +240,11 @@ Scope {
   }
 
   function finishPrivateSettingsLoad(success) {
-    if (root.extensionReloadPending) root.finishExtensionSave(success)
+    if (root.pendingExtensionReload) {
+      var callback = root.pendingExtensionReload
+      root.pendingExtensionReload = null
+      callback(success)
+    }
     var cleared = false
     var next = null
     var keys = Object.keys(root.fieldWriteState)
@@ -279,43 +262,15 @@ Scope {
     if (cleared) root.pendingFields = next
   }
 
-  function writeExtension(reference, mutation, value, key, allowCreate, remove) {
-    if (root.savingExtension) return
-    root.savingExtension = true
-    root.extensionSaveError = ""
-    var entry = reference.startsWith("/") ? { path: reference } : { id: reference }
-    var update = [
-      'def reference: if type == "string" then .',
-      '  elif type == "object" and (has("path") != has("id")) then (.path // .id) else null end;',
-      'def trimpath: sub("/+$"; "") | if . == "" then "/" else . end;',
-      'def matches: reference | if type != "string" then false',
-      '  elif startswith("/") then trimpath == $entry.path',
-      '  else . == $entry.id end;',
-      '.extensions |= ((if . == null then $defaults else . end)',
-      '  | if type != "array" then error("extensions must be an array")',
-      '    elif $remove then map(select(matches | not))',
-      '    elif any(.[]; matches) then map(if matches then',
-      '      (if type == "string" then $entry else . end) | (' + (mutation || ".") + ')',
-      '      else . end)',
-      '    elif $allowCreate then . + [($entry | (' + (mutation || ".") + '))]',
-      '    else error("extension entry was removed") end)'
-    ].join("\n")
-    writePrivateSettings(update, ["--argjson", "entry", JSON.stringify(entry), "--argjson", "value", JSON.stringify(value),
-      "--argjson", "defaults", JSON.stringify(root.defaultExtensions),
-      "--arg", "key", key, "--argjson", "allowCreate", String(allowCreate), "--argjson", "remove", String(remove === true)], function(exitCode) {
+  function saveExtensions(nextExtensions, callback) {
+    writePrivateSettings(".extensions = $extensions", ["--argjson", "extensions", JSON.stringify(nextExtensions)], function(exitCode) {
       if (exitCode !== 0) {
-        root.finishExtensionSave(false)
+        if (callback) callback(false)
         return
       }
-      root.extensionReloadPending = true
+      root.pendingExtensionReload = callback || null
       privateSettingsFile.reload()
     })
-  }
-
-  function finishExtensionSave(success) {
-    root.extensionReloadPending = false
-    root.savingExtension = false
-    if (!success) root.extensionSaveError = qsTr("Could not save extension settings.")
   }
 
   function writePrivateSettings(filter, args, callback) {

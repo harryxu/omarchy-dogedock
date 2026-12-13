@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell.Io
 
 DropArea {
   id: root
@@ -15,7 +14,7 @@ DropArea {
   readonly property bool active: enabled && containsDrag
   readonly property Item highlightedSlot: active ? compatibleSlotAt(drag.x, drag.y) : null
   property var sourceUris: []
-  property Process check: null
+  property DockProcess check: null
   property var result: null
 
   function compatibleSlotAt(x, y) {
@@ -38,10 +37,8 @@ DropArea {
   }
 
   function startAppDropCheck(uris) {
-    var helper = decodeURIComponent(String(Qt.resolvedUrl("FileDrop.py")).slice("file://".length))
     root.check = appDropCheck.createObject(root, {
-      command: ["/usr/bin/python", helper],
-      request: JSON.stringify({ appIds: root.appIds, uris: uris })
+      stdinText: JSON.stringify({ appIds: root.appIds, uris: uris })
     })
     root.check.running = true
   }
@@ -84,22 +81,13 @@ DropArea {
   Component {
     id: appDropCheck
 
-    Process {
+    DockProcess {
       id: probe
 
-      required property string request
-
-      stdinEnabled: true
-      stdout: StdioCollector { id: output }
-      onStarted: {
+      script: "FileDrop.py"
+      onFinished: function(ok, data) {
         if (root.check !== probe) return
-        // Dragged paths can be private even when the user cancels the drag.
-        probe.write(probe.request)
-        probe.stdinEnabled = false
-      }
-      onExited: function(exitCode) {
-        if (root.check !== probe) return
-        if (exitCode === 0) root.result = JSON.parse(output.text)
+        if (ok && data) root.result = data
         root.check = null
         probe.destroy()
       }

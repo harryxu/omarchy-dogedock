@@ -54,7 +54,7 @@ ColumnLayout {
           borderSpec: activeFocus ? Border.controlSpec("focus", Commons.Color.popups.text, Commons.Color.accent) : Border.none()
           radius: Style.cornerRadius
           activeFocusOnTab: true
-          enabled: !page.dock.savingExtension
+          enabled: !page.dock.extensions.saving
           Accessible.role: Accessible.CheckBox
           Accessible.name: label
           Accessible.checked: checked
@@ -62,7 +62,7 @@ ColumnLayout {
           Keys.onReturnPressed: clicked()
           Keys.onEnterPressed: clicked()
           Keys.onSpacePressed: clicked()
-          onClicked: if (enabled) page.dock.setExtensionEnabled(extension.modelData.reference, !checked)
+          onClicked: if (enabled) page.dock.extensions.setEnabled(extension.modelData.reference, !checked)
 
           Behavior on color { ColorAnimation { duration: Style.duration(100) } }
 
@@ -117,7 +117,7 @@ ColumnLayout {
 
               PanelActionButton {
                 visible: extension.modelData.external
-                enabled: !page.dock.savingExtension
+                enabled: !page.dock.extensions.saving
                 iconText: "󰩹"
                 tooltipText: qsTr("Remove")
                 Accessible.role: Accessible.Button
@@ -126,7 +126,7 @@ ColumnLayout {
                 hoverColor: Commons.Color.urgent
                 fontFamily: Style.font.family
                 focusable: true
-                onClicked: if (enabled) page.dock.removeExternalExtension(extension.modelData.reference)
+                onClicked: if (enabled) page.dock.extensions.removeExternal(extension.modelData.reference)
               }
             }
 
@@ -178,13 +178,13 @@ ColumnLayout {
 
               Layout.fillWidth: true
               Layout.minimumWidth: 0
-              enabled: !page.dock.savingExtension
+              enabled: !page.dock.extensions.saving
               field: modelData
               value: extension.modelData.resolved.values[field.key]
               invalid: extension.modelData.resolved.invalid[field.key] === true
               onEdited: function(value) {
                 // QML signals can deliver JS arrays as QVariantList sequences.
-                page.dock.setExtensionSetting(extension.modelData.reference, field.key, field.multiple ? Array.from(value) : value)
+                page.dock.extensions.setSetting(extension.modelData.reference, field.key, field.multiple ? Array.from(value) : value)
               }
             }
           }
@@ -196,7 +196,7 @@ ColumnLayout {
   Text {
     Layout.fillWidth: true
     visible: text.length > 0
-    text: page.dock.extensionSaveError
+    text: page.dock.extensions.saveError
     textFormat: Text.PlainText
     color: Commons.Color.urgent
     font.family: Style.font.family

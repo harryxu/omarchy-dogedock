@@ -5,7 +5,6 @@ import Quickshell.Io
 import qs.Commons
 import "DockBlur.js" as DockBlur
 import "DockModel.js" as DockModel
-import "ExtensionSettingsModel.js" as ExtensionSettingsModel
 import "PanelBlur.js" as PanelBlur
 import "settings"
 
@@ -17,6 +16,7 @@ Item {
   property var shell: null
   property var manifest: null
   property var compositor: Hyprland
+  property Component overlaySurfaceComponent: null
 
   readonly property var appLibrary: shell ? shell.appLibrary : null
   property alias forceQuit: forceQuit
@@ -25,44 +25,16 @@ Item {
   property alias settingsPanel: settingsPanel
   property alias preferences: preferences
   property bool systemBlurEnabled: false
-  readonly property bool savingExtension: preferences.savingExtension || extensions.importing
-  readonly property string extensionSaveError: extensions.importError || preferences.extensionSaveError
 
   DockSettings {
     id: preferences
   }
 
-  function setExtensionEnabled(reference, enabled) {
-    var source = extensions.sourceFor(reference)
-    if (source) preferences.setExtensionEnabled(source.reference, enabled)
-  }
-
-  function addExternalExtension(directory) {
-    if (!savingExtension) extensions.importDirectory(directory)
-  }
-
-  function removeExternalExtension(reference) {
-    var source = extensions.sourceFor(reference)
-    if (!savingExtension && source && source.external) {
-      extensions.importError = ""
-      preferences.removeExternalExtension(reference)
-    }
-  }
-
-  function setExtensionSetting(reference, key, value) {
-    var source = extensions.sourceFor(reference)
-    if (!source || !source.configuredEnabled) return
-    var field = source.fields.find(function(field) { return field.key === key })
-    if (!field) return
-    var checked = ExtensionSettingsModel.check(field, value, field.default)
-    if (!checked.invalid) preferences.setExtensionSetting(source.reference, key, checked.value)
-  }
-
   DockExtensions {
     id: extensions
 
+    preferences: preferences
     configured: preferences.configuredExtensions
-    onImportValidated: function(reference) { preferences.addExternalExtension(reference) }
   }
 
   // The dock's order for the session, as desktop ids, set when the user moves
@@ -202,15 +174,16 @@ Item {
   Component {
     id: launcherLookup
 
-    Process {
+    DockProcess {
       required property string appId
       required property var completed
 
-      command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("DesktopLauncher.py")).slice("file://".length)), appId]
+      script: "DesktopLauncher.py"
+      args: [appId]
+      parseJson: false
       running: true
-      stdout: StdioCollector { id: launcherOutput }
-      onExited: function(exitCode) {
-        completed(exitCode === 0 ? launcherOutput.text.trim() : "")
+      onFinished: function(ok, data, rawOutput) {
+        completed(ok ? rawOutput.trim() : "")
         destroy()
       }
     }
@@ -238,26 +211,21 @@ Item {
     activationQuery.running = true
   }
 
-  Process {
+  DockProcess {
     id: activationQuery
 
     property string appKey: ""
     command: ["hyprctl", "-j", "clients"]
-    stdout: StdioCollector { id: activationOutput }
 
-    onExited: function(exitCode) {
+    onFinished: function(ok, clients) {
       var item = appKey ? root.itemFor(appKey) : null
       if (!item || item.windows.length === 0) return
-      var clients = null
-      if (exitCode === 0) {
-        try { clients = JSON.parse(activationOutput.text) } catch (error) {}
-      }
       var monitor = root.compositor ? root.compositor.focusedMonitor : null
       var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
       var index = DockModel.pickWindow(item.windows.map(function(window) {
         return { address: window.address, workspaceId: window.workspaceId, minimized: window.minimized,
           activated: window.toplevel.activated }
-      }), workspaceId, clients)
+      }), workspaceId, ok ? clients : null)
       root.bringForward(item.windows[index])
     }
   }
@@ -320,12 +288,14 @@ Item {
 
     trackedWindows: root.trackedWindows
     pinnedKeys: root.pinnedKeys
+    surfaceComponent: root.overlaySurfaceComponent
   }
 
   DockAppImages {
     id: appImages
 
     trackedWindows: root.trackedWindows
+    surfaceComponent: root.overlaySurfaceComponent
   }
 
   function openApps() {
@@ -462,14 +432,12 @@ Item {
     }
   }
 
-  Process {
+  DockProcess {
     id: dockLayerQuery
 
     command: ["hyprctl", "-j", "layers"]
-    stdout: StdioCollector { id: dockLayerOutput }
-    onExited: function(exitCode) {
-      if (exitCode !== 0) return
-      try { root.dockLayers = JSON.parse(dockLayerOutput.text) } catch (error) {}
+    onFinished: function(ok, data) {
+      if (ok && data) root.dockLayers = data
     }
   }
 

@@ -1,19 +1,14 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
 
 Item {
   id: root
 
   required property var trackedWindows
   required property var pinnedKeys
+  property Component surfaceComponent: null
   readonly property string label: "Force Quit"
   property var remembered: Object.create(null)
   property var pendingRemember: Object.create(null)
@@ -68,13 +63,11 @@ Item {
     }
     if (Object.keys(targets).length === 0) return
     job.createObject(root, {
-      mode: "inspect", targets: targets, done: function(ok, output) {
+      mode: "inspect", targets: targets, done: function(ok, resolved) {
         for (var pid of Object.keys(keysByPid)) {
           if (root.pendingRemember[pid] === keysByPid[pid]) delete root.pendingRemember[pid]
         }
-        if (!ok || !output) return
-        var resolved = []
-        try { resolved = JSON.parse(output) } catch (error) {}
+        if (!ok || !Array.isArray(resolved)) return
         for (var j = 0; j < resolved.length; j++) {
           var foundPid = String(resolved[j][0])
           var start = resolved[j][1]
@@ -106,8 +99,8 @@ Item {
       return
     }
     job.createObject(root, {
-      mode: "inspect", targets: candidates, done: function(ok, output) {
-        var targets = ok && output ? JSON.parse(output) : []
+      mode: "inspect", targets: candidates, done: function(ok, data) {
+        var targets = ok && Array.isArray(data) ? data : []
         if (ok) {
           var live = new Set(targets.map(function(target) { return String(target[0]) }))
           for (var pid of Object.keys(candidates)) {
@@ -152,109 +145,32 @@ Item {
   Component {
     id: job
 
-    Process {
+    DockProcess {
       required property string mode
       required property var targets
       required property var done
 
-      command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("ForceQuit.py")).slice("file://".length)), mode, JSON.stringify(targets)]
+      script: "ForceQuit.py"
+      args: [mode, JSON.stringify(targets)]
+      parseJson: mode === "inspect"
       running: true
-      stdout: StdioCollector { id: output }
-      onExited: function(exitCode) {
+      onFinished: function(ok, data) {
         destroy()
-        done(exitCode === 0, output.text)
+        done(ok, data)
       }
     }
   }
 
-  PanelWindow {
-    id: dialog
-
-    screen: root.targetScreen
-    visible: !!root.request && !!root.targetScreen
-    implicitWidth: Math.min(Style.space(370), root.targetScreen?.width ?? Style.space(370))
-    implicitHeight: Math.ceil(layout.implicitHeight + card.contentTopInset + card.contentBottomInset)
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "dogedock-force-quit"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    onBackingWindowVisibleChanged: if (backingWindowVisible) cancelButton.forceActiveFocus()
-
-    BorderSurface {
-      id: card
-
-      anchors.fill: parent
-      color: Util.alpha(Commons.Color.popups.background, 1)
-      borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, Style.normalBorderWidth)
-      padding: Style.space(18)
-      radius: Style.cornerRadius
-      Keys.onEscapePressed: root.dismiss()
-
-      ColumnLayout {
-        id: layout
-
-        anchors.fill: parent
-        anchors.leftMargin: card.contentLeftInset
-        anchors.rightMargin: card.contentRightInset
-        anchors.topMargin: card.contentTopInset
-        anchors.bottomMargin: card.contentBottomInset
-        spacing: Style.spacing.md
-
-        Text {
-          Layout.fillWidth: true
-          text: "Force quit %1?".arg(root.request?.name ?? "")
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.title
-          font.bold: true
-        }
-
-        Text {
-          Layout.fillWidth: true
-          text: "The app will close immediately. Unsaved changes may be lost."
-          textFormat: Text.PlainText
-          wrapMode: Text.Wrap
-          color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.body
-        }
-
-        RowLayout {
-          Layout.alignment: Qt.AlignRight
-          spacing: Style.spacing.sm
-
-          Button {
-            id: cancelButton
-
-            text: "Cancel"
-            foreground: Commons.Color.popups.text
-            bordered: true
-            focusable: true
-            focus: true
-            KeyNavigation.left: forceButton
-            KeyNavigation.right: forceButton
-            KeyNavigation.tab: forceButton
-            onClicked: root.dismiss()
-          }
-
-          Button {
-            id: forceButton
-
-            text: root.label
-            foreground: Commons.Color.urgent
-            accent: Commons.Color.urgent
-            bordered: true
-            focusable: true
-            KeyNavigation.left: cancelButton
-            KeyNavigation.right: cancelButton
-            KeyNavigation.tab: cancelButton
-            onClicked: root.confirm()
-          }
-        }
-      }
-    }
+  DockConfirmDialog {
+    targetScreen: root.targetScreen
+    open: !!root.request
+    surfaceComponent: root.surfaceComponent
+    surfaceNamespace: "dogedock-force-quit"
+    title: qsTr("Force quit %1?").arg(root.request?.name ?? "")
+    message: qsTr("The app will close immediately. Unsaved changes may be lost.")
+    confirmText: root.label
+    destructive: true
+    onConfirmed: root.confirm()
+    onDismissed: root.dismiss()
   }
 }

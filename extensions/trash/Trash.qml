@@ -101,7 +101,9 @@ QtObject {
     }
   }
 
+  property Component confirmationSurfaceComponent: null
   property TrashConfirmation confirmation: TrashConfirmation {
+    surfaceComponent: root.confirmationSurfaceComponent
     onAccepted: function(dontAskAgain) { root.emptyTrash(dontAskAgain) }
   }
 

@@ -63,7 +63,14 @@ def is_apple_keyboard(device):
     return False
 
 
-def physical_devices(input_path=Path("/sys/class/input")):
+def sys_input_root():
+    configured = os.environ.get("DOGEDOCK_SYS_INPUT", "")
+    path = Path(configured)
+    return path if configured and path.is_absolute() else Path("/sys/class/input")
+
+
+def physical_devices(input_path=None):
+    input_path = sys_input_root() if input_path is None else input_path
     devices = {}
     for event in input_path.glob("event*"):
         if "/devices/virtual/input/" in str(event.resolve()):

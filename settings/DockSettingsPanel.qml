@@ -179,7 +179,7 @@ FloatingWindow {
             id: addExtensionButton
 
             visible: header.showExtensionActions
-            enabled: !panel.dock.savingExtension
+            enabled: !panel.dock.extensions.saving
             iconText: "+"
             fontSize: Style.font.heading + Style.space(3)
             foreground: Commons.Color.popups.text
@@ -210,7 +210,7 @@ FloatingWindow {
                 var uri = String(selectedFolder)
                 if (uri.startsWith("file:///")) {
                   try {
-                    panel.dock.addExternalExtension(decodeURIComponent(uri.slice("file://".length)))
+                    panel.dock.extensions.addExternal(decodeURIComponent(uri.slice("file://".length)))
                   } catch (error) {
                     console.warn("DogeDock: could not read the selected extension directory", error)
                   }
