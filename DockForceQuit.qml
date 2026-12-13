@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import QtQml.Models
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -17,6 +16,7 @@ Item {
   required property var pinnedKeys
   readonly property string label: "Force Quit"
   property var remembered: Object.create(null)
+  property var pendingRemember: Object.create(null)
   property var request: null
   property ShellScreen targetScreen: null
   onTargetScreenChanged: if (!targetScreen) root.request = null
@@ -51,26 +51,39 @@ Item {
     }
   }
 
-  Instantiator {
-    model: JSON.parse(root.pinnedOwners)
+  onPinnedOwnersChanged: Qt.callLater(rememberPinnedOwners)
+  Component.onCompleted: Qt.callLater(rememberPinnedOwners)
 
-    delegate: FileView {
-      required property var modelData
-
-      path: "/proc/" + modelData[0] + "/stat"
-      printErrors: false
-      onLoaded: {
-        var pid = modelData[0]
-        var key = modelData[1]
-        if (root.owners[pid] !== key) return
-        // The command name may contain spaces and parentheses. Fields after
-        // its closing parenthesis begin with state (field 3).
-        var data = text()
-        var fields = data.slice(data.lastIndexOf(")") + 2).trim().split(/\s+/)
-        var start = fields[19]
-        if (start && /^\d+$/.test(start)) root.remembered[pid] = { key: key, start: start }
-      }
+  function rememberPinnedOwners() {
+    var pairs = JSON.parse(root.pinnedOwners)
+    var targets = Object.create(null)
+    var keysByPid = Object.create(null)
+    for (var i = 0; i < pairs.length; i++) {
+      var pid = String(pairs[i][0])
+      var key = pairs[i][1]
+      if (root.remembered[pid]?.key === key || root.pendingRemember[pid] === key) continue
+      root.pendingRemember[pid] = key
+      targets[pid] = null
+      keysByPid[pid] = key
     }
+    if (Object.keys(targets).length === 0) return
+    job.createObject(root, {
+      mode: "inspect", targets: targets, done: function(ok, output) {
+        for (var pid of Object.keys(keysByPid)) {
+          if (root.pendingRemember[pid] === keysByPid[pid]) delete root.pendingRemember[pid]
+        }
+        if (!ok || !output) return
+        var resolved = []
+        try { resolved = JSON.parse(output) } catch (error) {}
+        for (var j = 0; j < resolved.length; j++) {
+          var foundPid = String(resolved[j][0])
+          var start = resolved[j][1]
+          var expectedKey = keysByPid[foundPid]
+          if (expectedKey && root.owners[foundPid] === expectedKey && root.pinnedKeys.includes(expectedKey))
+            root.remembered[foundPid] = { key: expectedKey, start: start }
+        }
+      }
+    })
   }
 
   function isEligibleTarget(key, target) {

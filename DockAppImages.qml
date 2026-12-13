@@ -13,9 +13,29 @@ import qs.Ui
 Item {
   id: root
 
+  required property var trackedWindows
+  property alias results: probeProcess.results
   property ShellScreen targetScreen: null
   property var request: null
   property url iconSource: ""
+
+  function iconFor(item) {
+    if (!item) return ""
+    for (var i = 0; i < item.windows.length; i++) {
+      var appImage = probeProcess.results[item.windows[i].pid]
+      if (appImage && appImage.icon) return appImage.icon
+    }
+    return ""
+  }
+
+  function launchableFor(item) {
+    if (!item) return null
+    for (var i = 0; i < item.windows.length; i++) {
+      var appImage = probeProcess.results[item.windows[i].pid]
+      if (appImage && appImage.source) return appImage
+    }
+    return null
+  }
 
   function ask(screen, pid, appId, icon) {
     if (job.running || !screen) return
@@ -37,6 +57,53 @@ Item {
     job.parameters = ["create", job.parameters[1], job.parameters[2], JSON.stringify(root.request)]
     root.dismiss()
     job.running = true
+  }
+
+  Process {
+    id: probeProcess
+
+    readonly property string candidatePids: JSON.stringify(Array.from(new Set(root.trackedWindows
+      .filter(function(window) {
+        return window.appImageCandidate && window.pid > 0 && (window.workspaceId >= 1 || window.minimized)
+      }).map(function(window) { return window.pid }))).sort())
+    property var results: ({})
+    property var requested: []
+
+    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("AppImages.py")).slice("file://".length)), "probe"]
+      .concat(requested.map(String))
+    stdout: StdioCollector { id: probeOutput }
+
+    function runProbe() {
+      if (running) return
+      var pids = JSON.parse(candidatePids)
+      var current = {}
+      var pending = []
+      for (var i = 0; i < pids.length; i++) {
+        var pid = pids[i]
+        if (Object.prototype.hasOwnProperty.call(results, pid)) current[pid] = results[pid]
+        else pending.push(pid)
+      }
+      if (Object.keys(current).length !== Object.keys(results).length) results = current
+      if (!pending.length) return
+      requested = pending
+      running = true
+    }
+
+    onCandidatePidsChanged: Qt.callLater(runProbe)
+    Component.onCompleted: Qt.callLater(runProbe)
+    onExited: function(exitCode) {
+      var found = {}
+      if (exitCode === 0) {
+        try { found = JSON.parse(probeOutput.text) } catch (error) {}
+      }
+      var current = Object.assign({}, results)
+      for (var i = 0; i < requested.length; i++) {
+        var pid = requested[i]
+        current[pid] = found[pid] || null
+      }
+      results = current
+      Qt.callLater(runProbe)
+    }
   }
 
   Process {

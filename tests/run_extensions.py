@@ -37,20 +37,9 @@ def prepare_fixture(root):
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
         "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
-        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImageLauncher.qml", "DesktopLauncher.py",
+        "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImages.qml", "DesktopLauncher.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
-    dock_file = plugin / "Dock.qml"
-    dock = dock_file.read_text(encoding="utf-8")
-    assert dock.count("Hyprland.toplevels.values") == 1, "Update the Dock window list fixture"
-    dock = dock.replace("  property var manifest: null",
-                        "  property var manifest: null\n  property var testToplevels: []\n  signal testHyprlandEvent(var event)")
-    dock = dock.replace("target: Hyprland\n    function onRawEvent", "target: root\n    function onTestHyprlandEvent")
-    dock_file.write_text(dock.replace("Hyprland.toplevels.values", "root.testToplevels"), encoding="utf-8")
-    app_images = plugin / "AppImages.py"
-    app_images.write_text(app_images.read_text(encoding="utf-8").replace(
-        'Path("/proc")', f"Path({str(root / 'proc')!r})",
-    ), encoding="utf-8")
     bundle = root / ".mount_portable editor"
     bundle.mkdir()
     no_icon_bundle = root / ".mount_no_icon"
@@ -123,7 +112,7 @@ def prepare_fixture(root):
         keyboards.append({"name": label.lower().replace(" ", "-"), "rules": "", "model": "",
                           "layout": "us", "variant": "", "options": ""})
     write_json(root / "hyprland-keyboards.json", {"keyboards": keyboards})
-    for name in ("DockForceQuit.qml", "DockAppImageLauncher.qml", "extensions/trash/TrashConfirmation.qml"):
+    for name in ("DockForceQuit.qml", "DockAppImages.qml", "extensions/trash/TrashConfirmation.qml"):
         path = plugin / name
         dialog = path.read_text(encoding="utf-8").replace("PanelWindow {", "FloatingWindow {")
         dialog = re.sub(r"(?m)^ +(?:WlrLayershell\.\w+|exclusionMode):.*\n", "", dialog)
@@ -394,6 +383,7 @@ def run(root):
     (switcher_config / "super-switcher-modifiers").write_text("Option   SUPER\n", encoding="utf-8")
     write_json(root / "installed-plugins.json", [{"id": "example.other", "enabled": True}])
     environment = os.environ | {
+        "DOGEDOCK_PROC_ROOT": str(root / "proc"),
         "DOGEDOCK_TEST_ROOT": str(root),
         "HYPRLAND_INSTANCE_SIGNATURE": "dogedock-test",
         "HOME": str(root / "home"),

@@ -133,8 +133,14 @@ def app_image_source(process, bundle):
     return None
 
 
+def proc_root():
+    configured = os.environ.get("DOGEDOCK_PROC_ROOT", "")
+    path = Path(configured)
+    return path if configured and path.is_absolute() else Path("/proc")
+
+
 def app_image(pid):
-    process = Path("/proc") / pid
+    process = proc_root() / pid
     try:
         bundle = app_image_bundle(process)
         if bundle is not None:
@@ -159,7 +165,7 @@ def launcher_prefix(name):
 def preview(pid, app_id):
     from gi.repository import GLib
 
-    process = Path("/proc") / pid
+    process = proc_root() / pid
     bundle = app_image_bundle(process)
     source = app_image_source(process, bundle) if bundle else None
     if not source:

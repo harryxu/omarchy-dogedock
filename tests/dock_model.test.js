@@ -161,3 +161,58 @@ test("Windows without an app ID can map to desktop entries by title", () => {
   ]
   assert.equal(dock.entryForTitle("Feishu", localizedEntries)?.id, "bytedance-feishu")
 })
+
+test("Window resolution applies heuristic, startupClass override, terminal claim, and title fallback", () => {
+  const hiddenOwner = { id: "hidden-owner", name: "Hidden Owner", noDisplay: true }
+  const visibleClaimant = { id: "visible-claimant", name: "Visible Claimant", startupClass: "HiddenApp", noDisplay: false }
+  const hiddenOnly = { id: "hidden-only", name: "Hidden Only", noDisplay: true }
+  const terminalApp = { id: "tui-editor", name: "TUI Editor", command: ["/usr/bin/nvim"], runInTerminal: true }
+  const webApp = { id: "web-mail", name: "Web Mail", execString: "chromium --app-id=example.mail" }
+  const titledApp = { id: "titled-app", name: "Titled App", startupClass: "TitledClass", noDisplay: false }
+  const entries = [hiddenOwner, visibleClaimant, hiddenOnly, terminalApp, webApp, titledApp]
+  const byId = id => entries.find(entry => entry.id === id) || null
+  const heuristic = id => ({
+    "hiddenapp": hiddenOwner,
+    "hidden-only": hiddenOnly,
+    "titled-app": titledApp
+  }[String(id || "").toLowerCase()] || null)
+  const options = {
+    heuristicLookup: heuristic,
+    byId: byId,
+    terminalEntries: dock.terminalEntries(entries)
+  }
+
+  assert.equal(options.terminalEntries.length, 2)
+
+  // Visible startupClass beats hidden heuristic match and stays forceQuitEligible.
+  const overridden = dock.resolveWindow({ ids: ["  HiddenApp  "], titles: [] }, entries, options)
+  assert.equal(overridden?.entry.id, "visible-claimant")
+  assert.equal(overridden?.forceQuitEligible, true)
+
+  // Hidden heuristic match still resolves when no visible startupClass claims it.
+  const hiddenMatch = dock.resolveWindow({ ids: ["hidden-only"], titles: [] }, entries, options)
+  assert.equal(hiddenMatch?.entry.id, "hidden-only")
+  assert.equal(hiddenMatch?.forceQuitEligible, true)
+
+  // Terminal and web launcher app IDs resolve via terminalEntries.
+  const tuiMatch = dock.resolveWindow({ ids: ["", "org.omarchy.nvim"], titles: [] }, entries, options)
+  assert.equal(tuiMatch?.entry.id, "tui-editor")
+  assert.equal(tuiMatch?.forceQuitEligible, false)
+
+  const webMatch = dock.resolveWindow({ ids: ["example.mail"], titles: [] }, entries, options)
+  assert.equal(webMatch?.entry.id, "web-mail")
+  assert.equal(webMatch?.forceQuitEligible, false)
+
+  // Title fallback marks forceQuitEligible false even if startupClass matches later.
+  const titleMatch = dock.resolveWindow({ ids: [""], titles: ["", "Titled App"] }, entries, options)
+  assert.equal(titleMatch?.entry.id, "titled-app")
+  assert.equal(titleMatch?.forceQuitEligible, false)
+
+  // Direct ID match marks forceQuitEligible true.
+  const directMatch = dock.resolveWindow({ ids: ["titled-app.desktop"], titles: [] }, entries, options)
+  assert.equal(directMatch?.entry.id, "titled-app")
+  assert.equal(directMatch?.forceQuitEligible, true)
+
+  // Unmatched windows return null.
+  assert.equal(dock.resolveWindow({ ids: ["unknown"], titles: ["Unknown"] }, entries, options), null)
+})

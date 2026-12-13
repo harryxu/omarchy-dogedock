@@ -136,6 +136,76 @@ function entryForTitle(rawTitle, entries) {
   return null
 }
 
+// Entries that can claim a terminal app's window: those run in a terminal,
+// and those that hand the terminal an app id of their own.
+function terminalEntries(entries) {
+  var values = entries || []
+  var out = []
+  for (var i = 0; i < values.length; i++) {
+    var entry = values[i]
+    if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0)
+      out.push({ id: entry.id, execString: entry.execString, command: entry.command, runInTerminal: entry.runInTerminal })
+  }
+  return out
+}
+
+function findEntryById(id, entries, byId) {
+  if (typeof byId === "function") {
+    var resolved = byId(id)
+    if (resolved) return resolved
+  }
+  var list = entries || []
+  for (var i = 0; i < list.length; i++) {
+    if (list[i] && list[i].id === id) return list[i]
+  }
+  return null
+}
+
+function entryForAppId(appId, entries, heuristicLookup, byId, terminals) {
+  var entry = typeof heuristicLookup === "function" ? heuristicLookup(appId) : null
+  if (entry && !entry.noDisplay) return entry
+  // A hidden entry can win the lookup by id, as an app that writes its own
+  // desktop file does. A visible entry naming the app id as its startup
+  // class still claims the window.
+  var name = String(appId || "").toLowerCase()
+  var values = entries || []
+  for (var i = 0; i < values.length; i++) {
+    var candidate = values[i]
+    if (!candidate.noDisplay && String(candidate.startupClass || "").toLowerCase() === name) return candidate
+  }
+  if (entry) return entry
+  var id = claimingEntryId(appId, terminals || terminalEntries(values))
+  if (id) return findEntryById(id, values, byId)
+  var byTitle = entryForTitle(appId, values)
+  return byTitle ? (byTitle.id ? (findEntryById(byTitle.id, values, byId) || byTitle) : byTitle) : null
+}
+
+function resolveWindow(windowInfo, entries, options) {
+  if (!windowInfo) return null
+  var opts = options || {}
+  var ids = windowInfo.ids || []
+  for (var i = 0; i < ids.length; i++) {
+    var id = String(ids[i] || "").trim()
+    if (!id) continue
+    var entry = entryForAppId(id, entries, opts.heuristicLookup, opts.byId, opts.terminalEntries)
+    if (entry) return {
+      entry: entry,
+      forceQuitEligible: normalizeId(id) === normalizeId(entry.id) || id === entry.startupClass
+    }
+  }
+  var titles = windowInfo.titles || []
+  for (var j = 0; j < titles.length; j++) {
+    var title = String(titles[j] || "").trim()
+    if (!title) continue
+    var titleEntry = entryForTitle(title, entries)
+    if (titleEntry) return {
+      entry: titleEntry.id && typeof opts.byId === "function" ? (opts.byId(titleEntry.id) || titleEntry) : titleEntry,
+      forceQuitEligible: false
+    }
+  }
+  return null
+}
+
 // Pinned apps come first, in pin order, whether or not they run. Running apps
 // that are not pinned follow in the order their first window appeared. Each
 // window's key is its desktop entry ID or a fallback from the window itself.
@@ -263,6 +333,9 @@ if (typeof module !== "undefined") {
     isMinimizedWorkspace: isMinimizedWorkspace,
     claimingEntryId: claimingEntryId,
     entryForTitle: entryForTitle,
+    terminalEntries: terminalEntries,
+    entryForAppId: entryForAppId,
+    resolveWindow: resolveWindow,
     buildItems: buildItems,
     orderItems: orderItems,
     orderWithKeyAt: orderWithKeyAt,

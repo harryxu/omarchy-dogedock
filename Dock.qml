@@ -16,10 +16,11 @@ Item {
 
   property var shell: null
   property var manifest: null
+  property var compositor: Hyprland
 
   readonly property var appLibrary: shell ? shell.appLibrary : null
   property alias forceQuit: forceQuit
-  property alias appImageLauncher: appImageLauncher
+  property alias appImages: appImages
   property alias extensions: extensions
   property alias settingsPanel: settingsPanel
   property alias preferences: preferences
@@ -72,70 +73,27 @@ Item {
 
   // Entries that can claim a terminal app's window: those run in a terminal,
   // and those that hand the terminal an app id of their own.
-  readonly property var terminalEntries: {
-    var values = DesktopEntries.applications.values
-    var out = []
-    for (var i = 0; i < values.length; i++) {
-      var entry = values[i]
-      if (entry.runInTerminal || String(entry.execString || "").indexOf("--app-id=") >= 0)
-        out.push({ id: entry.id, execString: entry.execString, command: entry.command, runInTerminal: entry.runInTerminal })
-    }
-    return out
-  }
-
-  function entryForAppId(appId) {
-    var entry = DesktopEntries.heuristicLookup(appId)
-    if (entry && !entry.noDisplay) return entry
-    // A hidden entry can win the lookup by id, as an app that writes its own
-    // desktop file does. A visible entry naming the app id as its startup
-    // class still claims the window.
-    var name = String(appId || "").toLowerCase()
-    var values = DesktopEntries.applications.values
-    for (var i = 0; i < values.length; i++) {
-      var candidate = values[i]
-      if (!candidate.noDisplay && String(candidate.startupClass || "").toLowerCase() === name) return candidate
-    }
-    if (entry) return entry
-    var id = DockModel.claimingEntryId(appId, root.terminalEntries)
-    if (id) return DesktopEntries.byId(id)
-    var byTitle = DockModel.entryForTitle(appId, values)
-    return byTitle ? (byTitle.id ? (DesktopEntries.byId(byTitle.id) || byTitle) : byTitle) : null
-  }
-
-  function entryForWindow(windowItem, toplevel) {
-    var ipc = windowItem && windowItem.lastIpcObject || {}
-    var ids = [toplevel ? toplevel.appId : "", ipc["class"], ipc.initialClass, ipc.appId]
-    for (var i = 0; i < ids.length; i++) {
-      var id = String(ids[i] || "").trim()
-      if (!id) continue
-      var entry = root.entryForAppId(id)
-      if (entry) return {
-        entry: entry,
-        forceQuitEligible: DockModel.normalizeId(id) === DockModel.normalizeId(entry.id) || id === entry.startupClass
-      }
-    }
-    var titles = [ipc.initialTitle, toplevel ? toplevel.title : "", ipc.title, windowItem ? windowItem.title : ""]
-    for (var j = 0; j < titles.length; j++) {
-      var title = String(titles[j] || "").trim()
-      if (!title) continue
-      var titleEntry = DockModel.entryForTitle(title, DesktopEntries.applications.values)
-      if (titleEntry) return {
-        entry: titleEntry.id ? (DesktopEntries.byId(titleEntry.id) || titleEntry) : titleEntry,
-        forceQuitEligible: false
-      }
-    }
-    return null
-  }
+  readonly property var terminalEntries: DockModel.terminalEntries(DesktopEntries.applications.values)
 
   readonly property var trackedWindows: {
     var windows = []
-    var toplevels = Hyprland.toplevels.values
+    var entries = DesktopEntries.applications.values
+    var terminals = root.terminalEntries
+    var toplevels = root.compositor && root.compositor.toplevels ? root.compositor.toplevels.values : []
+    var options = {
+      heuristicLookup: function(id) { return DesktopEntries.heuristicLookup(id) },
+      byId: function(id) { return DesktopEntries.byId(id) },
+      terminalEntries: terminals
+    }
     for (var i = 0; i < toplevels.length; i++) {
       var toplevel = toplevels[i].wayland
       if (!toplevel || toplevel.parent) continue
-      var match = root.entryForWindow(toplevels[i], toplevel)
-      var entry = match ? match.entry : null
       var ipc = toplevels[i].lastIpcObject || {}
+      var match = DockModel.resolveWindow({
+        ids: [toplevel.appId, ipc["class"], ipc.initialClass, ipc.appId],
+        titles: [ipc.initialTitle, toplevel.title, ipc.title, toplevels[i].title]
+      }, entries, options)
+      var entry = match ? match.entry : null
       var fallbackId = toplevel.appId || ipc["class"] || ipc.initialClass || ipc.initialTitle || toplevel.title || ""
       var workspace = toplevels[i].workspace
       windows.push({
@@ -154,50 +112,6 @@ Item {
     return windows
   }
 
-  Process {
-    id: appImageProbe
-
-    readonly property string candidatePids: JSON.stringify(Array.from(new Set(root.trackedWindows
-      .filter(function(window) {
-        return window.appImageCandidate && window.pid > 0 && (window.workspaceId >= 1 || window.minimized)
-      }).map(function(window) { return window.pid }))).sort())
-    property var results: ({})
-    property var requested: []
-
-    command: ["/usr/bin/python", decodeURIComponent(String(Qt.resolvedUrl("AppImages.py")).slice("file://".length)), "probe"]
-      .concat(requested.map(String))
-    stdout: StdioCollector { id: appImageOutput }
-
-    function probe() {
-      if (running) return
-      var pids = JSON.parse(candidatePids)
-      var current = {}
-      var pending = []
-      for (var i = 0; i < pids.length; i++) {
-        var pid = pids[i]
-        if (Object.prototype.hasOwnProperty.call(results, pid)) current[pid] = results[pid]
-        else pending.push(pid)
-      }
-      if (Object.keys(current).length !== Object.keys(results).length) results = current
-      if (!pending.length) return
-      requested = pending
-      running = true
-    }
-
-    onCandidatePidsChanged: Qt.callLater(probe)
-    Component.onCompleted: Qt.callLater(probe)
-    onExited: function(exitCode) {
-      var found = exitCode === 0 ? JSON.parse(appImageOutput.text) : {}
-      var current = Object.assign({}, results)
-      for (var i = 0; i < requested.length; i++) {
-        var pid = requested[i]
-        current[pid] = found[pid] || null
-      }
-      results = current
-      Qt.callLater(probe)
-    }
-  }
-
   // A pinned app that is not installed has nothing to launch, so it is left
   // out until it is.
   readonly property var items: {
@@ -205,7 +119,7 @@ Item {
     var pinned = root.pinnedKeys.filter(function(id) {
       return !!DesktopEntries.byId(id)
     })
-    return DockModel.orderItems(DockModel.buildItems(pinned, root.trackedWindows, appImageProbe.results), root.order)
+    return DockModel.orderItems(DockModel.buildItems(pinned, root.trackedWindows, appImages.results), root.order)
   }
 
   readonly property var itemsByKey: {
@@ -261,23 +175,10 @@ Item {
       var icon = entry.icon || DockModel.normalizeId(entry.id)
       return root.appLibrary ? root.appLibrary.iconSource(icon) : Quickshell.iconPath(icon, true)
     }
-    if (item) {
-      for (var i = 0; i < item.windows.length; i++) {
-        var appImage = appImageProbe.results[item.windows[i].pid]
-        if (appImage && appImage.icon) return appImage.icon
-      }
-    }
+    var appImageIcon = appImages.iconFor(item)
+    if (appImageIcon) return appImageIcon
     // Window keys identify windows. Use the generic theme icon without a thumbnail.
     return Quickshell.iconPath("application-x-executable", true)
-  }
-
-  function launchableAppImage(item) {
-    if (!item || root.entryFor(item)) return null
-    for (var window of item.windows) {
-      var appImage = appImageProbe.results[window.pid]
-      if (appImage && appImage.source) return appImage
-    }
-    return null
   }
 
   function launch(item) {
@@ -351,7 +252,7 @@ Item {
       if (exitCode === 0) {
         try { clients = JSON.parse(activationOutput.text) } catch (error) {}
       }
-      var monitor = Hyprland.focusedMonitor
+      var monitor = root.compositor ? root.compositor.focusedMonitor : null
       var workspaceId = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
       var index = DockModel.pickWindow(item.windows.map(function(window) {
         return { address: window.address, workspaceId: window.workspaceId, minimized: window.minimized,
@@ -375,7 +276,7 @@ Item {
     var steps = []
     var after = []
     if (window.minimized) {
-      var monitor = Hyprland.focusedMonitor
+      var monitor = root.compositor ? root.compositor.focusedMonitor : null
       var workspace = monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
       if (!(workspace >= 1)) return
       // A restored window is simply there again, without animating in.
@@ -421,8 +322,10 @@ Item {
     pinnedKeys: root.pinnedKeys
   }
 
-  DockAppImageLauncher {
-    id: appImageLauncher
+  DockAppImages {
+    id: appImages
+
+    trackedWindows: root.trackedWindows
   }
 
   function openApps() {
@@ -474,8 +377,10 @@ Item {
   }
 
   function refresh() {
-    Hyprland.refreshWorkspaces()
-    Hyprland.refreshToplevels()
+    if (root.compositor) {
+      root.compositor.refreshWorkspaces()
+      root.compositor.refreshToplevels()
+    }
     root.scheduleDockLayerRefresh()
   }
 
@@ -485,7 +390,7 @@ Item {
   }
 
   Connections {
-    target: Hyprland
+    target: root.compositor
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       if (name === "custom") {

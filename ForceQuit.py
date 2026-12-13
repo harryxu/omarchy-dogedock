@@ -7,8 +7,8 @@ import signal
 import sys
 
 
-def start_time(pid):
-    proc = Path("/proc") / str(pid)
+def start_time(pid, proc_root=Path("/proc")):
+    proc = proc_root / str(pid)
     if proc.stat().st_uid != os.getuid():
         return None
     # Fields after the command's closing parenthesis start at field 3.

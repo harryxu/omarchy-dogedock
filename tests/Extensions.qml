@@ -40,11 +40,24 @@ ShellRoot {
   property int step: 0
   property int attempts: 0
 
+  QtObject {
+    id: testCompositor
+
+    property var toplevels: ({ values: [] })
+    property var focusedMonitor: null
+    signal rawEvent(var event)
+
+    function setToplevels(list) { toplevels = { values: list } }
+    function refreshWorkspaces() {}
+    function refreshToplevels() {}
+  }
+
   Doge.Dock {
     id: dock
 
     shell: shellApi
     manifest: ({ id: "harryxu.dogedock" })
+    compositor: testCompositor
   }
 
   component AppWindow: QtObject {
@@ -471,20 +484,20 @@ ShellRoot {
       return true
     }},
     { name: "track directly launched AppImages and an unrelated helper", run: function() {
-      dock.testToplevels = [
+      testCompositor.setToplevels([
         { wayland: { appId: "portable-editor", title: "Portable Editor" },
           workspace: { id: 1 }, lastIpcObject: { pid: 101 } },
         { wayland: { appId: "background-helper", title: "Background helper" },
           workspace: { id: 1 }, lastIpcObject: { pid: 102 } },
         { wayland: { appId: "dogedock-test-no-thumbnail", title: "Portable app without an icon" },
           workspace: { id: 1 }, lastIpcObject: { pid: 103 } },
-      ]
+      ])
       return true
     }},
     { name: "use a fixed theme icon for an AppImage without a thumbnail", run: function() {
       var item = dock.itemFor("dogedock-test-no-thumbnail")
       if (!item) return false
-      expect(!dock.entryFor(item) && dock.launchableAppImage(item),
+      expect(!dock.entryFor(item) && dock.appImages.launchableFor(item),
         "An AppImage without a thumbnail should still be eligible for launcher creation")
       library.lastIconRequest = ""
       var icon = String(dock.iconFor(item))
@@ -514,7 +527,7 @@ ShellRoot {
       return true
     }},
     { name: "preview the AppImage launcher and cancel without writing it", run: function() {
-      var creator = dock.appImageLauncher
+      var creator = dock.appImages
       if (!creator.request) return false
       var dialog = findNamedObject(creator, "appImageLauncherDialog")
       expect(dialog, "The launcher confirmation should be open")
@@ -534,9 +547,9 @@ ShellRoot {
       return true
     }},
     { name: "create the AppImage launcher on confirmation", run: function() {
-      if (!dock.appImageLauncher.request) return false
+      if (!dock.appImages.request) return false
       expect(!dock.entryFor(dock.itemFor("portable-editor")), "Cancelling should leave the AppImage unregistered")
-      dock.appImageLauncher.confirm()
+      dock.appImages.confirm()
       return true
     }},
     { name: "match the running AppImage to the launcher so it can be kept in the Dock", run: function() {
@@ -565,16 +578,16 @@ ShellRoot {
       var key = extensionWindow.menuAppKey
       row.children.find(function(view) { return typeof view.clicked === "function" }).clicked(null)
       expect(!extensionWindow.menuOpen, "Opening the launcher directory should close the menu")
-      dock.testToplevels = []
+      testCompositor.setToplevels([])
       expect(!dock.itemFor(key), "The unpinned AppImage slot should close with its window")
       return true
     }},
     { name: "list app windows above actions and activate the selected window", run: function() {
       var appId = firstWindow.appId
-      dock.testToplevels = [
+      testCompositor.setToplevels([
         { wayland: firstWindow, workspace: { id: 1 } },
         { wayland: secondWindow, workspace: { id: 2 } },
-      ]
+      ])
       var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === appId })
       expect(slot, "The running app should have a Dock slot")
       extensionWindow.openMenu(dock.itemFor(appId), slot)
@@ -593,18 +606,18 @@ ShellRoot {
       expect(!extensionWindow.menuOpen && firstWindow.activations === 0 && secondWindow.activations === 1,
         "Choosing a row should close the menu and activate its window, even with duplicate titles")
       extensionWindow.openMenu(dock.itemFor(appId), slot)
-      dock.testToplevels = dock.testToplevels.slice(1)
+      testCompositor.setToplevels(testCompositor.toplevels.values.slice(1))
       expect(menu.item.windows.length === 1 && menu.item.windows[0].toplevel === secondWindow,
         "Closed windows should leave the open menu")
-      dock.testToplevels = []
+      testCompositor.setToplevels([])
       expect(!extensionWindow.menuOpen, "The menu should close when the unpinned app leaves the Dock")
       return true
     }},
     { name: "request app activation after its second window was focused outside the Dock", run: function() {
-      dock.testToplevels = [
+      testCompositor.setToplevels([
         { address: "b1", wayland: firstWindow, workspace: { id: 1 } },
         { address: "b2", wayland: secondWindow, workspace: { id: 1 } },
-      ]
+      ])
       dock.activate(dock.itemFor(firstWindow.appId))
       return true
     }},
@@ -613,15 +626,15 @@ ShellRoot {
       if (!script) return false
       expect(script.includes('hl.dsp.focus({ window = "address:0xb2" })'),
         "Clicking the app should focus its second window after b1, b2, a")
-      dock.testToplevels = []
+      testCompositor.setToplevels([])
       return true
     }},
     { name: "remember the process of a pinned running app", run: function() {
-      dock.testToplevels = [
+      testCompositor.setToplevels([
         { address: "c1", wayland: firstWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.appPid } },
         { address: "c2", wayland: secondWindow, workspace: { id: 2 }, lastIpcObject: { pid: test.appPid } },
         { address: "c3", wayland: titleMatchedWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.titleMatchedPid } },
-      ]
+      ])
       dock.setPinned(firstWindow.appId, true)
       var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
       var item = dock.itemFor(firstWindow.appId)
@@ -651,21 +664,21 @@ ShellRoot {
       if (!remembered) return false
       expect(!dock.forceQuit.remembered[test.titleMatchedPid], "Pinned apps should only remember eligible processes")
       var pending = { key: firstWindow.appId, name: "Test Editor", targets: [[test.appPid, remembered.start]] }
-      var previous = dock.testToplevels
-      dock.testToplevels = [
+      var previous = testCompositor.toplevels.values
+      testCompositor.setToplevels([
         { wayland: titleMatchedWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.appPid } },
-      ]
+      ])
       dock.forceQuit.ask(Quickshell.screens[0], pending)
       expect(!dock.forceQuit.request, "A title-only match should invalidate a previously eligible target")
-      dock.testToplevels = []
+      testCompositor.setToplevels([])
       dock.forceQuit.ask(Quickshell.screens[0], pending)
       expect(!dock.forceQuit.request, "Closing the title-matched window should leave the old target invalid")
-      dock.testToplevels = previous
+      testCompositor.setToplevels(previous)
       return true
     }},
     { name: "offer force quit after the pinned app closes its windows", run: function() {
       if (!dock.forceQuit.remembered[test.appPid]) return false
-      dock.testToplevels = []
+      testCompositor.setToplevels([])
       var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
       expect(slot && !dock.itemFor(firstWindow.appId).windows.length, "The app should now have a pin and no windows")
       extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
@@ -1868,7 +1881,7 @@ ShellRoot {
       var revealed = extensionWindow.revealed
       try {
         extensionWindow.revealed = true
-        dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
+        testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur true" })
         for (var translucent of [true, false]) {
           Commons.Style.reduceMotion = translucent
           expect(plate.antialiasing && plate.border.width === (translucent ? 1 : 2),
@@ -1902,7 +1915,7 @@ ShellRoot {
         Commons.Color.background = background
         Commons.Color.foreground = foreground
         Commons.Style.reduceMotion = reduceMotion
-        dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
+        testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur false" })
         extensionWindow.revealed = revealed
       }
       return true
@@ -1941,19 +1954,19 @@ ShellRoot {
         "The background style dropdown should offer all three modes")
       Commons.Style.reduceMotion = false
       extensionWindow.revealed = true
-      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
+      testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur false" })
       var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
       var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
       expect(!extensionWindow.backgroundBlurRegion && !backdrop.item && Math.abs(plate.color.a - 0.35) < 0.01,
         "Follow system should use translucency while the compositor's blur is disabled")
-      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
+      testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur true" })
       if (!extensionWindow.backgroundBlurRegion) return false
       expect(backdrop.item?.backdropNamespace === "dogedock-system-backdrop",
         "Follow system should map its own blur layer when compositor blur and animations are enabled")
       Commons.Style.reduceMotion = true
       expect(!extensionWindow.backgroundBlurRegion, "System mode should turn blur off when animations are disabled")
       expect(!backdrop.item && extensionWindow.visible, "Disabling animations should unmap only the blur layer")
-      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur false" })
+      testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur false" })
       dropdown.value = "blur"
       dropdown.changed("blur")
       return true
@@ -2005,7 +2018,7 @@ ShellRoot {
       var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
       expect(!extensionWindow.backgroundBlurRegion && !backdrop.item,
         "Returning to Follow system with compositor blur off should produce a translucent background")
-      dock.testHyprlandEvent({ name: "custom", data: "harryxu.dogedock blur true" })
+      testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur true" })
       expect(extensionWindow.backgroundBlurRegion, "Follow system should respond to compositor blur being enabled")
       dock.settingsPanel.close()
       extensionWindow.revealed = false

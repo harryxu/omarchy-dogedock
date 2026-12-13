@@ -1033,7 +1033,7 @@ PanelWindow {
     objectName: "dockActionMenu"
     readonly property var item: window.menuItem
     readonly property bool hasEntry: !!item && !!window.dock && !!window.dock.entryFor(item)
-    readonly property var appImage: window.dock ? window.dock.launchableAppImage(item) : null
+    readonly property var appImage: window.dock && !hasEntry ? window.dock.appImages.launchableFor(item) : null
     readonly property bool running: !!item && item.windows.length > 0
     readonly property bool canForceQuit: !!item && window.forceQuitTargets.length > 0
     readonly property var topAction: window.extensionMenuSession && window.extensionActions.length ? window.extensionActions[0] : null
@@ -1203,7 +1203,7 @@ PanelWindow {
           objectName: "createAppImageLauncher"
           visible: !!menu.appImage
           text: qsTr("Create Launcher…")
-          onTriggered: window.dock.appImageLauncher.ask(window.screen, menu.appImage.pid, menu.item.key,
+          onTriggered: window.dock.appImages.ask(window.screen, menu.appImage.pid, menu.item.key,
             window.dock.iconFor(menu.item))
         }
 
