@@ -36,7 +36,7 @@ def prepare_fixture(root):
     plugin.mkdir()
     for filename in (
         "Dock.qml", "DockBlur.js", "DockModel.js", "DockSettings.qml", "DockExtensions.qml", "ExtensionSettingsModel.js", "IconGeometry.js",
-        "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "FileDrop.py",
+        "DockFileDrop.qml", "DockToolTip.qml", "DockAppIcon.qml", "DockExtensionIcon.qml", "DockPopupMenu.qml", "DockView.qml", "DockWindow.qml", "FileDrop.py",
         "PanelBlur.js", "ForceQuit.py", "DockForceQuit.qml", "AppImages.py", "DockAppImages.qml", "DesktopLauncher.py",
     ):
         shutil.copy2(REPO / filename, plugin / filename)
@@ -66,27 +66,6 @@ def prepare_fixture(root):
     (process / "mountinfo").write_text(
         f"286 201 0:91 / {mount} ro - fuse.AppImage {source} ro\n", encoding="utf-8",
     )
-    surfaces = plugin / "test_surfaces"
-    surfaces.mkdir()
-    shutil.copy2(TESTS / "DockSurface.qml", surfaces / "DockSurface.qml")
-    dock_window = (REPO / "DockWindow.qml").read_text(encoding="utf-8")
-    dock_window = 'import "test_surfaces" as TestSurfaces\n' + dock_window.replace("PanelWindow {", "TestSurfaces.DockSurface {")
-    dock_window = dock_window.replace("    id: backdropLoader\n", '    id: backdropLoader\n    objectName: "dockBackdrop"\n')
-    dock_window = re.sub(
-        r'(?m)^ {2,4}(?:WlrLayershell\.\w+:|BackgroundEffect\.blurRegion:|HyprlandWindow\.opacity:|'
-        r'visible: window\.surfacesReady|onBackingWindowVisibleChanged:|color: "transparent"|exclusionMode:|'
-        r'anchors \{ top: true;|mask: Region \{\}).*$',
-        "", dock_window,
-    )
-    dock_window = re.sub(
-        r"(?ms)^  (?:anchors|mask: Region|HyprlandFocusGrab) \{.*?^  \}|^    margins \{.*?^    \}",
-        "", dock_window,
-    )
-    dock_window, shown_count = re.subn(
-        r"(?m)^  readonly property bool shown: .+$", "  readonly property bool shown: present", dock_window,
-    )
-    assert shown_count == 1, "Update the Dock visibility fixture"
-    (plugin / "DockWindow.qml").write_text(dock_window, encoding="utf-8")
     app_grid = (REPO / "AppGrid.qml").read_text(encoding="utf-8")
     app_grid = app_grid.replace("PanelWindow {", "FloatingWindow {")
     app_grid = re.sub(
@@ -191,6 +170,49 @@ QtObject {
 QtObject {
   required property var settings
   readonly property var icons: Object.keys(settings).length === 0 ? [{ id: "ready", iconName: "folder" }] : []
+}
+""",
+        encoding="utf-8",
+    )
+
+    legacy_menu = root / "Legacy menu"
+    legacy_menu.mkdir()
+    write_json(legacy_menu / "manifest.json", {
+        "id": "example.legacy-menu", "name": "Legacy Menu", "entryPoint": "LegacyMenu.qml",
+    })
+    (legacy_menu / "LegacyMenu.qml").write_text(
+        """import QtQml
+QtObject {
+  id: root
+
+  property int finished: 0
+  property int destroyedSessions: 0
+  readonly property var icons: [{ id: "legacy", iconName: "folder", tooltip: "Legacy menu" }]
+
+  property Component sessionComponent: Component {
+    QtObject {
+      property int steps: 0
+      readonly property var menuActions: [
+        { id: "stay", text: "Step " + steps, iconName: "folder-open" },
+        { id: "finish", text: "Finish", iconName: "text-x-generic" }
+      ]
+
+      function triggerAction(actionId) {
+        if (actionId === "stay") {
+          steps += 1
+          return true
+        }
+        if (actionId === "finish") root.finished += 1
+        return false
+      }
+
+      Component.onDestruction: root.destroyedSessions += 1
+    }
+  }
+
+  function createMenu(iconId) {
+    return iconId === "legacy" ? sessionComponent.createObject(root) : null
+  }
 }
 """,
         encoding="utf-8",

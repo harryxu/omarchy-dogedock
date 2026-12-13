@@ -478,7 +478,8 @@ Item {
   function dockOn(screen) {
     var windows = docks.instances
     for (var i = 0; i < windows.length; i++) {
-      if (windows[i].screen === screen) return windows[i]
+      var target = windows[i].instance || windows[i]
+      if (target && target.screen === screen) return target
     }
     return null
   }
@@ -486,8 +487,10 @@ Item {
   function moveExternalDrag(screen, x, y) {
     var windows = docks.instances
     for (var i = 0; i < windows.length; i++) {
-      if (windows[i].screen === screen) windows[i].moveExternalDrag(x, y)
-      else windows[i].endExternalDrag()
+      var target = windows[i].instance || windows[i]
+      if (!target) continue
+      if (target.screen === screen) target.moveExternalDrag(x, y)
+      else target.endExternalDrag()
     }
   }
 
@@ -499,7 +502,32 @@ Item {
 
   function endExternalDrag() {
     var windows = docks.instances
-    for (var i = 0; i < windows.length; i++) windows[i].endExternalDrag()
+    for (var i = 0; i < windows.length; i++) {
+      var target = windows[i].instance || windows[i]
+      if (target) target.endExternalDrag()
+    }
+  }
+
+  property Component dockWindowComponent: null
+
+  Component {
+    id: defaultDockWindow
+
+    QtObject {
+      required property var modelData
+      property var instance: null
+
+      Component.onCompleted: {
+        var component = Qt.createComponent(Qt.resolvedUrl("DockWindow.qml"), Component.PreferSynchronous)
+        if (component && component.status === Component.Ready)
+          instance = component.createObject(root, { screen: modelData, dock: root })
+        else if (component)
+          console.warn("DogeDock: could not load DockWindow.qml: " + component.errorString())
+      }
+      Component.onDestruction: {
+        if (instance) instance.destroy()
+      }
+    }
   }
 
   Variants {
@@ -507,14 +535,7 @@ Item {
     // Wait for the initial settings before the surfaces claim workspace space.
     model: preferences.ready ? Quickshell.screens : []
 
-    delegate: Component {
-      DockWindow {
-        required property var modelData
-
-        screen: modelData
-        dock: root
-      }
-    }
+    delegate: root.dockWindowComponent || defaultDockWindow
   }
 
 }

@@ -52,12 +52,44 @@ ShellRoot {
     function refreshToplevels() {}
   }
 
+  Component {
+    id: testExplicitBackdrop
+
+    QtObject {
+      readonly property string backdropNamespace: "harryxu-panel-blur-backdrop"
+    }
+  }
+
+  Component {
+    id: testSystemBackdrop
+
+    QtObject {
+      readonly property string backdropNamespace: "dogedock-system-backdrop"
+    }
+  }
+
+  Component {
+    id: testDockSurface
+
+    Doge.DockView {
+      required property var modelData
+
+      width: 1280
+      height: 800
+      dock: test.dockService
+      screen: modelData
+      explicitBackdrop: testExplicitBackdrop
+      systemBackdrop: testSystemBackdrop
+    }
+  }
+
   Doge.Dock {
     id: dock
 
     shell: shellApi
     manifest: ({ id: "harryxu.dogedock" })
     compositor: testCompositor
+    dockWindowComponent: testDockSurface
   }
 
   component AppWindow: QtObject {
@@ -156,15 +188,20 @@ ShellRoot {
   }
 
   Window {
+    id: testWindow
+
     width: 1280
     height: 800
     visible: true
 
-    Doge.DockWindow {
+    Doge.DockView {
       id: extensionWindow
 
+      anchors.fill: parent
       dock: test.dockService
       screen: Quickshell.screens[0]
+      explicitBackdrop: testExplicitBackdrop
+      systemBackdrop: testSystemBackdrop
     }
   }
 
@@ -178,9 +215,13 @@ ShellRoot {
   Component {
     id: additionalDock
 
-    Doge.DockWindow {
+    Doge.DockView {
+      width: 1280
+      height: 800
       dock: test.dockService
       screen: Quickshell.screens[0]
+      explicitBackdrop: testExplicitBackdrop
+      systemBackdrop: testSystemBackdrop
     }
   }
 
@@ -278,7 +319,7 @@ ShellRoot {
   }
 
   function appImageLauncherRow() {
-    return findItem(extensionWindow.contentItem, function(view) {
+    return findItem(extensionWindow, function(view) {
       return view.visible && view.objectName === "createAppImageLauncher"
     })
   }
@@ -322,30 +363,30 @@ ShellRoot {
   }
 
   function folderSlot(path) {
-    return findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.displayName === path })
+    return findItem(extensionWindow, function(item) { return item.iconKey && item.displayName === path })
   }
 
   function trashSlot() {
-    return findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.extensionId === "trash" })
+    return findItem(extensionWindow, function(item) { return item.iconKey && item.extensionId === "trash" })
   }
 
   function wallpaperSlot() {
-    return findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.extensionId === "wallpaper" })
+    return findItem(extensionWindow, function(item) { return item.iconKey && item.extensionId === "wallpaper" })
   }
 
   function dropOnWallpaper(paths) {
     var slot = wallpaperSlot()
     expect(slot && slot.dropExtensionKey === slot.iconKey, "The Wallpaper icon should accept file drops")
-    var area = findItem(extensionWindow.contentItem, function(item) { return typeof item.filesDropped === "function" })
+    var area = findItem(extensionWindow, function(item) { return typeof item.filesDropped === "function" })
     area.filesDropped(slot, paths.map(Commons.Util.fileUrl))
   }
 
   function folderAction(text) {
-    return extensionWindow.anchoredView?.menuActions.find(function(action) { return action.text === text })
+    return extensionWindow.popup.anchoredView?.menuActions.find(function(action) { return action.text === text })
   }
 
   function browseControl(name) {
-    return findNamedObject(extensionWindow.contentItem, "extensionBrowse" + name)
+    return findNamedObject(extensionWindow, "extensionBrowse" + name)
   }
 
   function folderPaths() {
@@ -433,7 +474,7 @@ ShellRoot {
       return true
     }},
     { name: "draw the nine squares of the Dock's Apps icon", run: function() {
-      var glyph = findNamedObject(extensionWindow.contentItem, "dockAppsGlyph")
+      var glyph = findNamedObject(extensionWindow, "dockAppsGlyph")
       expect(glyph, "The Dock should have an Apps icon")
       var squares = glyph.children.filter(function(item) { return item.color !== undefined })
       expect(squares.length === 9 && squares.every(function(square) {
@@ -463,14 +504,14 @@ ShellRoot {
     { name: "open the menu for a pinned app without windows", run: function() {
       var appId = firstWindow.appId
       dock.setPinned(appId, true)
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === appId })
+      var slot = findItem(extensionWindow, function(item) { return item.appId === appId })
       expect(slot && !slot.running, "The pinned app should have a slot without any windows")
-      extensionWindow.openMenu(dock.itemFor(appId), slot)
+      extensionWindow.popup.openAppMenu(dock.itemFor(appId), slot)
       return true
     }},
     { name: "launch the pinned app from Open at the end of its menu", run: function() {
-      if (!extensionWindow.launcherUri) return false
-      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      if (!extensionWindow.popup.launcherUri) return false
+      var menu = findNamedObject(extensionWindow, "dockActionMenu")
       var openRow = findItem(menu, function(item) {
         return item.visible && item.text === Commons.I18n.t("dock.open") && typeof item.triggered === "function"
       })
@@ -478,7 +519,7 @@ ShellRoot {
       var rows = openRow.parent.children.filter(function(item) { return item.visible && item.height > 0 })
       expect(rows[rows.length - 1] === openRow, "Open should follow the other actions, including Show Launcher")
       openRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
-      expect(!extensionWindow.menuOpen && library.launched.join(",") === firstWindow.appId + ",Test Editor",
+      expect(!extensionWindow.popup.open && library.launched.join(",") === firstWindow.appId + ",Test Editor",
         "Open should launch the selected desktop entry and close the menu")
       dock.setPinned(firstWindow.appId, false)
       return true
@@ -514,13 +555,13 @@ ShellRoot {
       var icon = String(dock.iconFor(item))
       expect(decodeURI(icon).startsWith("file://" + test.fixture + "/runtime/dogedock-appimages/")
         && icon.endsWith(".png"), "The Dock should use a PNG thumbnail from the runtime directory")
-      var artwork = findItem(extensionWindow.contentItem, function(view) {
+      var artwork = findItem(extensionWindow, function(view) {
         return view.status === Image.Ready && decodeURI(String(view.source)) === decodeURI(icon)
       })
       if (!artwork) return false
       expect(!dock.itemFor("background-helper"), "The unrelated helper should stay hidden")
-      var slot = findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key })
-      extensionWindow.openMenu(item, slot)
+      var slot = findItem(extensionWindow, function(view) { return view.appId === item.key })
+      extensionWindow.popup.openAppMenu(item, slot)
       var row = appImageLauncherRow()
       expect(row, "An unregistered AppImage should offer to create a launcher")
       row.children.find(function(view) { return typeof view.clicked === "function" }).clicked(null)
@@ -542,7 +583,7 @@ ShellRoot {
         "The preview should identify the application, executable, and launcher destination")
       creator.dismiss()
       var item = dock.itemFor("portable-editor")
-      extensionWindow.openMenu(item, findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key }))
+      extensionWindow.popup.openAppMenu(item, findItem(extensionWindow, function(view) { return view.appId === item.key }))
       appImageLauncherRow().triggered()
       return true
     }},
@@ -560,24 +601,24 @@ ShellRoot {
       dock.iconFor(item)
       expect(library.lastIconRequest === dock.entryFor(item).icon,
         "A registered AppImage should resolve the icon declared in its desktop entry")
-      var slot = findItem(extensionWindow.contentItem, function(view) { return view.appId === item.key })
+      var slot = findItem(extensionWindow, function(view) { return view.appId === item.key })
       if (!slot) return false
-      extensionWindow.openMenu(item, slot)
+      extensionWindow.popup.openAppMenu(item, slot)
       expect(!appImageLauncherRow(), "An AppImage with a launcher should no longer offer to create one")
-      var keep = findItem(extensionWindow.contentItem, function(view) {
+      var keep = findItem(extensionWindow, function(view) {
         return view.visible && view.text === Commons.I18n.t("dock.keepInDock")
       })
       expect(keep, "The launcher should make Keep in Dock available")
       return true
     }},
     { name: "open the directory of the user AppImage launcher from the Dock menu", run: function() {
-      var row = findItem(extensionWindow.contentItem, function(view) {
+      var row = findItem(extensionWindow, function(view) {
         return view.visible && view.objectName === "showAppLauncher"
       })
       if (!row) return false
-      var key = extensionWindow.menuAppKey
+      var key = extensionWindow.popup.menuAppKey
       row.children.find(function(view) { return typeof view.clicked === "function" }).clicked(null)
-      expect(!extensionWindow.menuOpen, "Opening the launcher directory should close the menu")
+      expect(!extensionWindow.popup.open, "Opening the launcher directory should close the menu")
       testCompositor.setToplevels([])
       expect(!dock.itemFor(key), "The unpinned AppImage slot should close with its window")
       return true
@@ -588,10 +629,10 @@ ShellRoot {
         { wayland: firstWindow, workspace: { id: 1 } },
         { wayland: secondWindow, workspace: { id: 2 } },
       ])
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === appId })
+      var slot = findItem(extensionWindow, function(item) { return item.appId === appId })
       expect(slot, "The running app should have a Dock slot")
-      extensionWindow.openMenu(dock.itemFor(appId), slot)
-      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      extensionWindow.popup.openAppMenu(dock.itemFor(appId), slot)
+      var menu = findNamedObject(extensionWindow, "dockActionMenu")
       var firstRow = findItem(menu, function(item) { return item.text === firstWindow.title && typeof item.triggered === "function" })
       var secondRow = findItem(menu, function(item) { return item.text === secondWindow.title && typeof item.triggered === "function" })
       expect(menu.visible && firstRow && secondRow, "The menu should show titles from both workspaces")
@@ -603,14 +644,14 @@ ShellRoot {
       secondWindow.title = firstWindow.title
       expect(secondRow.text === firstWindow.title, "An open menu should follow window title changes")
       secondRow.children.find(function(item) { return typeof item.clicked === "function" }).clicked(null)
-      expect(!extensionWindow.menuOpen && firstWindow.activations === 0 && secondWindow.activations === 1,
+      expect(!extensionWindow.popup.open && firstWindow.activations === 0 && secondWindow.activations === 1,
         "Choosing a row should close the menu and activate its window, even with duplicate titles")
-      extensionWindow.openMenu(dock.itemFor(appId), slot)
+      extensionWindow.popup.openAppMenu(dock.itemFor(appId), slot)
       testCompositor.setToplevels(testCompositor.toplevels.values.slice(1))
       expect(menu.item.windows.length === 1 && menu.item.windows[0].toplevel === secondWindow,
         "Closed windows should leave the open menu")
       testCompositor.setToplevels([])
-      expect(!extensionWindow.menuOpen, "The menu should close when the unpinned app leaves the Dock")
+      expect(!extensionWindow.popup.open, "The menu should close when the unpinned app leaves the Dock")
       return true
     }},
     { name: "request app activation after its second window was focused outside the Dock", run: function() {
@@ -636,17 +677,17 @@ ShellRoot {
         { address: "c3", wayland: titleMatchedWindow, workspace: { id: 1 }, lastIpcObject: { pid: test.titleMatchedPid } },
       ])
       dock.setPinned(firstWindow.appId, true)
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
+      var slot = findItem(extensionWindow, function(item) { return item.appId === firstWindow.appId })
       var item = dock.itemFor(firstWindow.appId)
       expect(item.windows.length === 3, "Title-matched windows should still be grouped in the Dock")
-      extensionWindow.openMenu(item, slot)
+      extensionWindow.popup.openAppMenu(item, slot)
       return true
     }},
     { name: "give Quit the larger target and keep Force Quit in its own button", run: function() {
-      if (!extensionWindow.forceQuitTargets.length) return false
-      expect(extensionWindow.forceQuitTargets.length === 1 && extensionWindow.forceQuitTargets[0][0] === test.appPid,
+      if (!extensionWindow.popup.forceQuitTargets.length) return false
+      expect(extensionWindow.popup.forceQuitTargets.length === 1 && extensionWindow.popup.forceQuitTargets[0][0] === test.appPid,
         "Force Quit should only offer the process matched by desktop entry ID and startup class")
-      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      var menu = findNamedObject(extensionWindow, "dockActionMenu")
       var forceButton = findControl(menu, "tooltipText", dock.forceQuit.label)
       var quitRow = findItem(menu, function(item) { return item.visible && item.text === Commons.I18n.t("dock.quit") && typeof item.triggered === "function" })
       expect(forceButton && forceButton.visible && quitRow && forceButton.parent === quitRow.parent, "The two actions should be visible on the same row")
@@ -679,28 +720,28 @@ ShellRoot {
     { name: "offer force quit after the pinned app closes its windows", run: function() {
       if (!dock.forceQuit.remembered[test.appPid]) return false
       testCompositor.setToplevels([])
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
+      var slot = findItem(extensionWindow, function(item) { return item.appId === firstWindow.appId })
       expect(slot && !dock.itemFor(firstWindow.appId).windows.length, "The app should now have a pin and no windows")
-      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      extensionWindow.popup.openAppMenu(dock.itemFor(firstWindow.appId), slot)
       return true
     }},
     { name: "cancel force quit and leave the tray process running", run: function() {
-      if (!extensionWindow.forceQuitTargets.length) return false
-      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      if (!extensionWindow.popup.forceQuitTargets.length) return false
+      var menu = findNamedObject(extensionWindow, "dockActionMenu")
       var action = findControl(menu, "tooltipText", dock.forceQuit.label)
-      expect(action && action.visible && action.width < action.parent.width && extensionWindow.forceQuitTargets.length === 1,
+      expect(action && action.visible && action.width < action.parent.width && extensionWindow.popup.forceQuitTargets.length === 1,
         "The tray-only menu should keep the compact button and offer the shared process as one target")
       action.clicked()
-      expect(!extensionWindow.menuOpen && dock.forceQuit.request.name === "Test Editor", "The action should ask before terminating the named app")
+      expect(!extensionWindow.popup.open && dock.forceQuit.request.name === "Test Editor", "The action should ask before terminating the named app")
       dock.forceQuit.dismiss()
       expect(!dock.forceQuit.request, "Cancel should dismiss the request")
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.appId === firstWindow.appId })
-      extensionWindow.openMenu(dock.itemFor(firstWindow.appId), slot)
+      var slot = findItem(extensionWindow, function(item) { return item.appId === firstWindow.appId })
+      extensionWindow.popup.openAppMenu(dock.itemFor(firstWindow.appId), slot)
       return true
     }},
     { name: "force quit the tray process after confirmation", run: function() {
-      if (!extensionWindow.forceQuitTargets.length) return false
-      var menu = findNamedObject(extensionWindow.contentItem, "dockActionMenu")
+      if (!extensionWindow.popup.forceQuitTargets.length) return false
+      var menu = findNamedObject(extensionWindow, "dockActionMenu")
       var action = findControl(menu, "tooltipText", dock.forceQuit.label)
       action.clicked()
       dock.forceQuit.confirm()
@@ -761,9 +802,9 @@ ShellRoot {
       var icon = dock.extensions.iconFor(key)
       var slot = trashSlot()
       if (!slot) return false
-      extensionWindow.openExtensionMenu(slot)
-      var open = findControl(extensionWindow.anchoredView, "text", "Open")
-      var empty = findControl(extensionWindow.anchoredView, "text", "Empty Trash…")
+      extensionWindow.popup.openExtensionMenu(slot)
+      var open = findControl(extensionWindow.popup.anchoredView, "text", "Open")
+      var empty = findControl(extensionWindow.popup.anchoredView, "text", "Empty Trash…")
       expect(open.enabled, "Open should be available on empty Trash")
       expect(!empty.enabled, "Empty Trash should be disabled")
       expect(icon.iconName === "user-trash", "Empty Trash should have its empty icon")
@@ -780,12 +821,12 @@ ShellRoot {
     { name: "open the compact Trash confirmation and cancel it", run: function() {
       if (!trash.canEmpty) return false
       expect(trash.icons[0].iconName === "user-trash-full", "Nonempty Trash should have its full icon")
-      extensionWindow.openExtensionMenu(trashSlot())
-      var empty = findControl(extensionWindow.anchoredView, "text", "Empty Trash…")
+      extensionWindow.popup.openExtensionMenu(trashSlot())
+      var empty = findControl(extensionWindow.popup.anchoredView, "text", "Empty Trash…")
       expect(empty.enabled, "Empty Trash should be enabled after the drop")
       empty.clicked()
       var confirmation = trash.confirmation
-      expect(!extensionWindow.anchoredView && confirmation.visible && confirmation.screen === extensionWindow.screen,
+      expect(!extensionWindow.popup.anchoredView && confirmation.visible && confirmation.screen === extensionWindow.screen,
         "The extension should replace its menu with a dialog on the same screen")
       expect(confirmation.implicitWidth < confirmation.screen.width && confirmation.implicitHeight < confirmation.screen.height,
         "The confirmation surface should be smaller than the screen")
@@ -799,8 +840,8 @@ ShellRoot {
     }},
     { name: "empty Trash only after accepting the extension dialog", run: function() {
       expect(trash.canEmpty && trash.itemCount === 1, "Cancel should leave the item in the Trash")
-      extensionWindow.openExtensionMenu(trashSlot())
-      findControl(extensionWindow.anchoredView, "text", "Empty Trash…").clicked()
+      extensionWindow.popup.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.popup.anchoredView, "text", "Empty Trash…").clicked()
       expect(trash.confirmation.visible, "Empty Trash should request confirmation again")
       expect(!findControl(trash.confirmation.contentItem, "label", "Don't ask again").checked,
         "Reopening the dialog should reset Don't ask again")
@@ -818,8 +859,8 @@ ShellRoot {
     }},
     { name: "save Don't ask again when accepting the Trash dialog", run: function() {
       if (!trash.canEmpty) return false
-      extensionWindow.openExtensionMenu(trashSlot())
-      findControl(extensionWindow.anchoredView, "text", "Empty Trash…").clicked()
+      extensionWindow.popup.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.popup.anchoredView, "text", "Empty Trash…").clicked()
       var confirmation = trash.confirmation
       findControl(confirmation.contentItem, "label", "Don't ask again").clicked()
       findControl(confirmation.contentItem, "text", "Empty Trash").clicked()
@@ -845,9 +886,9 @@ ShellRoot {
     }},
     { name: "empty Trash directly after turning confirmation off", run: function() {
       if (!trash.canEmpty) return false
-      extensionWindow.openExtensionMenu(trashSlot())
-      findControl(extensionWindow.anchoredView, "text", "Empty Trash").clicked()
-      expect(!extensionWindow.anchoredView && !trash.confirmation.visible && trash.operation.running,
+      extensionWindow.popup.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.popup.anchoredView, "text", "Empty Trash").clicked()
+      expect(!extensionWindow.popup.anchoredView && !trash.confirmation.visible && trash.operation.running,
         "Empty Trash should start immediately when confirmation is off")
       return true
     }},
@@ -926,23 +967,23 @@ ShellRoot {
       if (!instance || !toggle || dock.savingExtension) return false
       expect(toggle.checked && visibleIds(dock.extensions) === "trash,example.multi,example.multi",
         "An invalid saved boolean should use the default")
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.displayName === "Second" })
+      var slot = findItem(extensionWindow, function(item) { return item.iconKey && item.displayName === "Second" })
       expect(slot, "Both extension icons should have their own visible delegates")
-      extensionWindow.openExtensionMenu(slot)
-      expect(extensionWindow.menuOpen, "The second icon should open its own context menu")
-      expect(extensionWindow.extensionActions.length === 1, "Actions that relied on host confirmation should be hidden")
+      extensionWindow.popup.openExtensionMenu(slot)
+      expect(extensionWindow.popup.open, "The second icon should open its own context menu")
+      expect(extensionWindow.popup.extensionActions.length === 1, "Actions that relied on host confirmation should be hidden")
       var previousEvent = instance.event
-      extensionWindow.chooseExtensionAction("discard")
+      extensionWindow.popup.chooseExtensionAction("discard")
       expect(instance.event === previousEvent, "An action that relied on host confirmation must never be dispatched")
-      extensionWindow.chooseExtensionAction("open")
+      extensionWindow.popup.chooseExtensionAction("open")
       expect(instance.event.join(",") === "action,Second,open", "The Dock menu should act on its selected icon")
-      extensionWindow.openExtensionMenu(slot)
+      extensionWindow.popup.openExtensionMenu(slot)
       toggle.clicked()
       return true
     }},
     { name: "edit a numeric setting after its icons are hidden", run: function() {
       if (dock.savingExtension || visibleIds(dock.extensions) !== "trash") return false
-      expect(!extensionWindow.menuOpen, "Removing an icon should close its open menu")
+      expect(!extensionWindow.popup.open, "Removing an icon should close its open menu")
       var editor = findItem(dock.settingsPanel.contentItem, function(item) {
         return typeof item.accepted === "function" && item.Accessible.name === "Icon limit"
       })
@@ -1015,18 +1056,18 @@ ShellRoot {
     }},
     { name: "show a folder menu with a top action, subdirectories and files", run: function() {
       if (folderPaths() !== [secondFolder, firstFolder].join("|") || dock.savingExtension) return false
-      extensionWindow.activateExtension(folderSlot(firstFolder))
-      expect(extensionWindow.menuOpen, "Left click should open the folder menu")
-      expect(!findNamedObject(extensionWindow.contentItem, "dockActionMenu").visible,
+      extensionWindow.popup.activateExtension(folderSlot(firstFolder))
+      expect(extensionWindow.popup.open, "Left click should open the folder menu")
+      expect(!findNamedObject(extensionWindow, "dockActionMenu").visible,
         "An anchored view should not show the Dock action menu")
-      expect(extensionWindow.anchoredView.menuActions[0].text === "Open Current Folder", "Open Current Folder belongs at the top")
-      extensionWindow.activateExtension(folderSlot(firstFolder))
-      expect(!extensionWindow.menuOpen, "Clicking the same folder again should close its menu")
-      extensionWindow.activateExtension(folderSlot(firstFolder))
-      expect(extensionWindow.menuOpen, "Clicking again should reopen the folder menu")
-      extensionWindow.handleOutsideClick()
-      expect(!extensionWindow.menuOpen, "Folders should close its view when the host forwards an outside click")
-      extensionWindow.activateExtension(folderSlot(firstFolder))
+      expect(extensionWindow.popup.anchoredView.menuActions[0].text === "Open Current Folder", "Open Current Folder belongs at the top")
+      extensionWindow.popup.activateExtension(folderSlot(firstFolder))
+      expect(!extensionWindow.popup.open, "Clicking the same folder again should close its menu")
+      extensionWindow.popup.activateExtension(folderSlot(firstFolder))
+      expect(extensionWindow.popup.open, "Clicking again should reopen the folder menu")
+      extensionWindow.popup.handleOutsideClick()
+      expect(!extensionWindow.popup.open, "Folders should close its view when the host forwards an outside click")
+      extensionWindow.popup.activateExtension(folderSlot(firstFolder))
       return true
     }},
     { name: "replace the menu contents when entering a subdirectory", run: function() {
@@ -1035,60 +1076,60 @@ ShellRoot {
       expect(!browseControl("ScrollUp").visible && !browseControl("ScrollDown").visible,
         "A short list should show neither scroll indicator")
       expect(folderAction("top-level.txt"), "The root file should be present")
-      extensionWindow.anchoredView.activateAction(nested.id)
-      expect(extensionWindow.menuOpen, "Entering a subdirectory should keep the menu open")
+      extensionWindow.popup.anchoredView.activateAction(nested.id)
+      expect(extensionWindow.popup.open, "Entering a subdirectory should keep the menu open")
       return true
     }},
     { name: "open a file from the subdirectory menu", run: function() {
       var file = folderAction("notes %20.txt")
       if (!file) return false
       expect(!folderAction("top-level.txt"), "The submenu should replace the parent contents")
-      extensionWindow.anchoredView.activateAction(file.id)
-      expect(!extensionWindow.menuOpen, "Opening a file should close the menu")
-      extensionWindow.activateExtension(folderSlot(firstFolder))
+      extensionWindow.popup.anchoredView.activateAction(file.id)
+      expect(!extensionWindow.popup.open, "Opening a file should close the menu")
+      extensionWindow.popup.activateExtension(folderSlot(firstFolder))
       return true
     }},
     { name: "browse into the subdirectory again", run: function() {
       var nested = folderAction("Nested # folder")
       if (!nested) return false
-      extensionWindow.anchoredView.activateAction(nested.id)
+      extensionWindow.popup.anchoredView.activateAction(nested.id)
       return true
     }},
     { name: "return to the parent folder in the same menu", run: function() {
       if (!folderAction("notes %20.txt")) return false
-      extensionWindow.anchoredView.activateAction(folderAction("Back").id)
-      expect(extensionWindow.menuOpen, "Back should keep the menu open")
+      extensionWindow.popup.anchoredView.activateAction(folderAction("Back").id)
+      expect(extensionWindow.popup.open, "Back should keep the menu open")
       return true
     }},
     { name: "enter a child again from the restored parent contents", run: function() {
       var nested = folderAction("Nested # folder")
       if (!nested) return false
       expect(!folderAction("Back") && !folderAction("notes %20.txt"), "The root menu should restore just the root contents")
-      extensionWindow.anchoredView.activateAction(nested.id)
+      extensionWindow.popup.anchoredView.activateAction(nested.id)
       return true
     }},
     { name: "open the current subdirectory and use the context menu to open the configured root", run: function() {
       if (!folderAction("notes %20.txt")) return false
-      extensionWindow.anchoredView.activateAction(extensionWindow.anchoredView.menuActions[0].id)
-      expect(!extensionWindow.menuOpen, "Opening the current folder should close the menu")
-      extensionWindow.openExtensionMenu(folderSlot(firstFolder))
-      expect(extensionWindow.anchoredView.menuActions.length === 1 && extensionWindow.anchoredView.menuActions[0].text === "Open",
+      extensionWindow.popup.anchoredView.activateAction(extensionWindow.popup.anchoredView.menuActions[0].id)
+      expect(!extensionWindow.popup.open, "Opening the current folder should close the menu")
+      extensionWindow.popup.openExtensionMenu(folderSlot(firstFolder))
+      expect(extensionWindow.popup.anchoredView.menuActions.length === 1 && extensionWindow.popup.anchoredView.menuActions[0].text === "Open",
         "The right-click menu should have one Open action")
-      extensionWindow.anchoredView.activateAction(extensionWindow.anchoredView.menuActions[0].id)
+      extensionWindow.popup.anchoredView.activateAction(extensionWindow.popup.anchoredView.menuActions[0].id)
       dock.setExtensionSetting("folders", "directories", [missingFolder, secondFolder, firstFolder])
       return true
     }},
     { name: "open the browser for an unavailable folder", run: function() {
       if (folderPaths() !== [missingFolder, secondFolder, firstFolder].join("|") || dock.savingExtension) return false
-      extensionWindow.activateExtension(folderSlot(missingFolder))
+      extensionWindow.popup.activateExtension(folderSlot(missingFolder))
       return true
     }},
     { name: "show a read error and preserve the unavailable folder until removed", run: function() {
       var error = folderAction("Could not read this folder.")
       if (!error) return false
-      expect(error.enabled === false && extensionWindow.anchoredView.menuActions[0].id === "open", "Keep Open visible during listing errors")
-      extensionWindow.openExtensionMenu(folderSlot(missingFolder))
-      extensionWindow.anchoredView.activateAction("open")
+      expect(error.enabled === false && extensionWindow.popup.anchoredView.menuActions[0].id === "open", "Keep Open visible during listing errors")
+      extensionWindow.popup.openExtensionMenu(folderSlot(missingFolder))
+      extensionWindow.popup.anchoredView.activateAction("open")
       var field = findItem(dock.settingsPanel.contentItem, function(item) { return item.field && item.field.key === "directories" && typeof item.removeItem === "function" })
       var remove = findControl(field, "text", "Remove")
       expect(remove, "The directory list should offer removal")
@@ -1102,7 +1143,7 @@ ShellRoot {
     }},
     { name: "open a long folder list on a horizontal dock", run: function() {
       if (extensionWindow.position !== "bottom") return false
-      extensionWindow.activateExtension(folderSlot(secondFolder))
+      extensionWindow.popup.activateExtension(folderSlot(secondFolder))
       return true
     }},
     { name: "show more than six rows and hint when there is content below", run: function() {
@@ -1141,7 +1182,7 @@ ShellRoot {
     { name: "show only the up indicator at the bottom of the folder", run: function() {
       expect(browseControl("ScrollUp").visible && !browseControl("ScrollDown").visible,
         "Only the up indicator should appear at the bottom")
-      extensionWindow.closeMenu()
+      extensionWindow.popup.close()
       dock.preferences.setPosition("right")
       return true
     }},
@@ -1235,39 +1276,39 @@ ShellRoot {
       expect(hello.icons.every(function(icon) { return icon.iconComponent instanceof Component }),
         "The extension supplies its own rendering component")
       var initials = hello.icons.map(function(icon) {
-        var slot = findItem(extensionWindow.contentItem, function(item) { return item.iconKey === JSON.stringify(["helloext", icon.id]) })
+        var slot = findItem(extensionWindow, function(item) { return item.iconKey === JSON.stringify(["helloext", icon.id]) })
         var initial = slot && findNamedObject(slot, "helloInitial")
         return initial ? initial.text : "missing"
       })
       expect(initials.join("|") === "A|张|A|<|😀", "Extension-rendered icons use the first Unicode character")
       expect(new Set(hello.icons.map(function(icon) { return icon.id })).size === 5, "Duplicate names need distinct icon IDs")
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.displayName === "<img>" })
+      var slot = findItem(extensionWindow, function(item) { return item.iconKey && item.displayName === "<img>" })
       var host = slot && findNamedObject(slot, "dockExtensionIcon")
       expect(host && host.view && host.view.width === extensionWindow.iconSize && host.view.height === extensionWindow.iconSize,
         "The Dock sizes the extension-owned visual")
       expect(!host.enabled && host.clip && slot.mouse.cursorShape === Qt.ArrowCursor,
         "The Dock retains pointer handling and clips custom visuals to the icon area")
-      extensionWindow.activateExtension(slot)
+      extensionWindow.popup.activateExtension(slot)
       return true
     }},
     { name: "show a plain text greeting and close it", run: function() {
-      var greeting = findNamedObject(extensionWindow.contentItem, "helloGreeting")
+      var greeting = findNamedObject(extensionWindow, "helloGreeting")
       if (!greeting) return false
       expect(greeting.text === "Hello <img>" && greeting.textFormat === Text.PlainText, "Names must stay plain text")
-      var close = findControl(extensionWindow.contentItem, "text", "Close")
+      var close = findControl(extensionWindow, "text", "Close")
       expect(close, "The greeting needs a close button")
       close.clicked()
-      expect(!extensionWindow.anchoredView, "Close should dismiss the greeting")
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.displayName === "<img>" })
+      expect(!extensionWindow.popup.anchoredView, "Close should dismiss the greeting")
+      var slot = findItem(extensionWindow, function(item) { return item.iconKey && item.displayName === "<img>" })
       originalHelloView = findNamedObject(slot, "dockExtensionIcon").view
-      secondDock = additionalDock.createObject(test)
+      secondDock = additionalDock.createObject(testWindow.contentItem)
       dock.setExtensionSetting(helloPath, "names", ["😀 Smile", "<img>", "Alice", "张三", "Alice", "  "])
       return true
     }},
     { name: "preserve custom visuals on reorder and create separate visuals for each Dock", run: function() {
       if (dock.savingExtension || hello.icons[0].tooltip !== "😀 Smile") return false
-      var slot = findItem(extensionWindow.contentItem, function(item) { return item.iconKey && item.displayName === "<img>" })
-      var other = findItem(secondDock.contentItem, function(item) { return item.iconKey === slot.iconKey })
+      var slot = findItem(extensionWindow, function(item) { return item.iconKey && item.displayName === "<img>" })
+      var other = findItem(secondDock, function(item) { return item.iconKey === slot.iconKey })
       if (!other) return false
       var view = findNamedObject(slot, "dockExtensionIcon").view
       var otherView = findNamedObject(other, "dockExtensionIcon").view
@@ -1282,7 +1323,7 @@ ShellRoot {
     }},
     { name: "disable an external extension and retain its names", run: function() {
       if (dock.savingExtension || hello) return false
-      expect(!findNamedObject(extensionWindow.contentItem, "helloInitial"), "Disabling must destroy the extension's visual instances")
+      expect(!findNamedObject(extensionWindow, "helloInitial"), "Disabling must destroy the extension's visual instances")
       expect(dock.extensions.sourceFor(helloPath).resolved.values.names.length === 6, "Disabling must retain settings")
       dock.setExtensionEnabled(helloPath, true)
       return true
@@ -1300,7 +1341,40 @@ ShellRoot {
       if (dock.savingExtension || hello || dock.extensions.sourceFor(helloPath)) return false
       expect(!dock.extensions.entries.some(function(entry) { return entry.reference === helloPath }),
         "Removal must drop the saved entry and its settings")
+      importDirectory(fixture + "/Legacy menu")
       return true
+    }},
+    { name: "exercise legacy createMenu sessions and keep open on true", run: function() {
+      var legacy = dock.extensions.instanceFor("example.legacy-menu")
+      if (dock.savingExtension || !legacy) return false
+      var slot = findItem(extensionWindow, function(item) { return item.extensionId === "example.legacy-menu" })
+      if (!slot) return false
+      extensionWindow.popup.activateExtension(slot)
+      expect(extensionWindow.popup.open && extensionWindow.popup.extensionActions.length === 2
+        && extensionWindow.popup.extensionActions[0].text === "Step 0",
+        "Legacy createMenu should populate the browse menu on left click")
+      extensionWindow.popup.chooseExtensionAction("stay")
+      expect(extensionWindow.popup.open && extensionWindow.popup.extensionActions[0].text === "Step 1",
+        "Returning true from a legacy menu action should keep the session open")
+      extensionWindow.popup.chooseExtensionAction("finish")
+      expect(!extensionWindow.popup.open && legacy.finished === 1,
+        "Returning false from a legacy menu action should close the menu")
+      return true
+    }},
+    { name: "destroy finished legacy createMenu sessions and toggle off on second click", run: function() {
+      var legacy = dock.extensions.instanceFor("example.legacy-menu")
+      if (!legacy || legacy.destroyedSessions !== 1) return false
+      var slot = findItem(extensionWindow, function(item) { return item.extensionId === "example.legacy-menu" })
+      extensionWindow.popup.activateExtension(slot)
+      expect(extensionWindow.popup.open, "Clicking again should open a fresh legacy menu session")
+      extensionWindow.popup.activateExtension(slot)
+      expect(!extensionWindow.popup.open, "Clicking the active legacy icon again should toggle its menu off")
+      dock.removeExternalExtension(fixture + "/Legacy menu")
+      return true
+    }},
+    { name: "remove the temporary legacy menu fixture before continuing", run: function() {
+      return !dock.savingExtension && !dock.extensions.instanceFor("example.legacy-menu")
+        && !dock.extensions.sourceFor(fixture + "/Legacy menu")
     }},
     { name: "look up and pin app IDs matching object properties", run: function() {
       expect(dock.itemFor("constructor") === null, "A missing app ID must return null")
@@ -1388,25 +1462,25 @@ ShellRoot {
       expect(preview.width >= extensionWindow.iconSize * 0.95 && preview.height >= extensionWindow.iconSize * 0.85
         && String(artwork.source).endsWith("/icons/paper-curl.svg") && artwork.height <= extensionWindow.iconSize * 0.21,
         "The wallpaper should fill the paper face above the rolled edge")
-      extensionWindow.activateExtension(slot)
-      var left = extensionWindow.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
-      extensionWindow.closeMenu()
-      extensionWindow.openExtensionMenu(slot)
-      var right = extensionWindow.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
+      extensionWindow.popup.activateExtension(slot)
+      var left = extensionWindow.popup.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
+      extensionWindow.popup.close()
+      extensionWindow.popup.openExtensionMenu(slot)
+      var right = extensionWindow.popup.anchoredView.menuActions.map(function(action) { return action.id }).join(",")
       expect(left === "image,export,settings" && right === left, "Both clicks should open the same single-image menu")
       dock.settingsPanel.close()
       dock.settingsPanel.selectedKey = "general"
-      extensionWindow.anchoredView.activateAction("settings")
-      expect(!extensionWindow.anchoredView, "The menu Settings action should close the menu")
+      extensionWindow.popup.anchoredView.activateAction("settings")
+      expect(!extensionWindow.popup.anchoredView, "The menu Settings action should close the menu")
       return true
     }},
     { name: "open the Wallpaper settings from the menu", run: function() {
       if (!dock.settingsPanel.visible) return false
       expect(dock.settingsPanel.selectedKey === "extension:wallpaper",
         "The menu Settings action should open the Wallpaper page")
-      extensionWindow.openExtensionMenu(wallpaperSlot())
-      extensionWindow.anchoredView.activateAction("image")
-      var picker = findNamedObject(extensionWindow.anchoredView, "wallpaperMenuImagePicker")
+      extensionWindow.popup.openExtensionMenu(wallpaperSlot())
+      extensionWindow.popup.anchoredView.activateAction("image")
+      var picker = findNamedObject(extensionWindow.popup.anchoredView, "wallpaperMenuImagePicker")
       expect(picker && picker.visible, "Change wallpaper should show the image picker")
       picker.selectedFile = Commons.Util.fileUrl(menuImage)
       picker.accepted()
@@ -1502,8 +1576,8 @@ ShellRoot {
     { name: "use random order on a rotation tick", run: function() {
       if (wallpaper.busy) return false
       expect(wallpaper.lastPath === firstImage || wallpaper.lastPath === thirdImage, "A random tick should skip the current image")
-      extensionWindow.openExtensionMenu(wallpaperSlot())
-      var menu = extensionWindow.anchoredView
+      extensionWindow.popup.openExtensionMenu(wallpaperSlot())
+      var menu = extensionWindow.popup.anchoredView
       expect(menu.menuActions.map(function(action) { return action.id }).join(",") === "previous,next,directory,open,filename,random,export,settings"
         && menu.menuActions[5].checked, "Directory mode should offer navigation and both orders, marking the current one")
       menu.activateAction("filename")
@@ -1512,8 +1586,8 @@ ShellRoot {
     { name: "switch to the next wallpaper from the Dock menu", run: function() {
       if (wallpaper.busy) return false
       menuStepStart = wallpaper.lastPath
-      extensionWindow.activateExtension(wallpaperSlot())
-      var menu = extensionWindow.anchoredView
+      extensionWindow.popup.activateExtension(wallpaperSlot())
+      var menu = extensionWindow.popup.anchoredView
       expect(menu.menuActions[0].enabled && menu.menuActions[1].enabled, "Previous and Next should be available for the applied directory")
       var navigation = findNamedObject(menu, "wallpaperMenuNavigation")
       var previousButton = findControl(navigation, "text", "Previous")
@@ -1525,7 +1599,7 @@ ShellRoot {
         && menu.listActions.length === menu.menuActions.length - 2,
         "Previous and Next should share one menu row with left and right arrows")
       nextButton.clicked()
-      expect(wallpaper.busy && !wallpaper.rotation.running && extensionWindow.anchoredView === menu,
+      expect(wallpaper.busy && !wallpaper.rotation.running && extensionWindow.popup.anchoredView === menu,
         "Next should pause the countdown and keep the menu open")
       expect(!menu.menuActions[0].enabled && !menu.menuActions[1].enabled, "Navigation should wait for the current switch")
       return true
@@ -1534,24 +1608,24 @@ ShellRoot {
       if (wallpaper.busy) return false
       expect(wallpaper.lastPath && wallpaper.lastPath !== menuStepStart && wallpaper.rotation.running,
         "Next should apply a different image and restart the timer")
-      extensionWindow.anchoredView.activateAction("previous")
+      extensionWindow.popup.anchoredView.activateAction("previous")
       return true
     }},
     { name: "close the menu after Dock navigation", run: function() {
       if (wallpaper.busy) return false
       expect(wallpaper.lastPath === menuStepStart && wallpaper.rotation.running, "Previous should return to the earlier image")
-      extensionWindow.anchoredView.dismiss()
+      extensionWindow.popup.anchoredView.dismiss()
       return true
     }},
     { name: "open the applied directory and pick a different directory from the Dock", run: function() {
       if (wallpaper.busy) return false
       var order = findNamedObject(dock.settingsPanel.contentItem, "wallpaperRotationOrder")
       expect(order.value === "filename" && wallpaper.rotation.running, "The menu order should synchronize to settings")
-      extensionWindow.activateExtension(wallpaperSlot())
-      extensionWindow.anchoredView.activateAction("open")
-      extensionWindow.activateExtension(wallpaperSlot())
-      extensionWindow.anchoredView.activateAction("directory")
-      var picker = findNamedObject(extensionWindow.anchoredView, "wallpaperMenuDirectoryPicker")
+      extensionWindow.popup.activateExtension(wallpaperSlot())
+      extensionWindow.popup.anchoredView.activateAction("open")
+      extensionWindow.popup.activateExtension(wallpaperSlot())
+      extensionWindow.popup.anchoredView.activateAction("directory")
+      var picker = findNamedObject(extensionWindow.popup.anchoredView, "wallpaperMenuDirectoryPicker")
       expect(picker && picker.visible, "Change directory should show the folder picker")
       picker.selectedFolder = Commons.Util.fileUrl(menuDirectory)
       picker.accepted()
@@ -1560,12 +1634,12 @@ ShellRoot {
     { name: "start Save As for the current background", run: function() {
       if (wallpaper.busy || wallpaper.menuBusy) return false
       expect(wallpaper.lastPath === menuDirectory + "/Current.PNG", "The new directory should apply its first image")
-      extensionWindow.activateExtension(wallpaperSlot())
-      extensionWindow.anchoredView.activateAction("export")
+      extensionWindow.popup.activateExtension(wallpaperSlot())
+      extensionWindow.popup.anchoredView.activateAction("export")
       return true
     }},
     { name: "save the current wallpaper to the chosen file", run: function() {
-      var picker = findNamedObject(extensionWindow.anchoredView, "wallpaperMenuSavePicker")
+      var picker = findNamedObject(extensionWindow.popup.anchoredView, "wallpaperMenuSavePicker")
       if (!picker.visible) return false
       expect(picker.sourcePath === wallpaper.lastPath && picker.defaultSuffix === "PNG", "Save As should use the actual wallpaper and suggest its extension")
       picker.selectedFile = Commons.Util.fileUrl(fixture + "/Saved # wallpaper.PNG")
@@ -1821,7 +1895,7 @@ ShellRoot {
       if (dock.extensions.instanceFor("modifier-keys") || dock.savingExtension) return false
       dock.settingsPanel.selectedKey = "general"
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(dropdown && dropdown.options.map(function(option) { return option.value }).join(",") === "square,rounded",
         "The corner style dropdown should offer square and rounded")
       expect(dropdown.value === "rounded" && plate && plate.radius > 0,
@@ -1833,7 +1907,7 @@ ShellRoot {
     { name: "apply square corners and switch back to rounded", run: function() {
       if (dock.preferences.cornerStyle !== "square") return false
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(dropdown.value === "square" && plate.radius === 0,
         "The square selection should remove the live Dock corner radius")
       dropdown.value = "rounded"
@@ -1843,7 +1917,7 @@ ShellRoot {
     { name: "apply rounded Dock corners", run: function() {
       if (dock.preferences.cornerStyle !== "rounded") return false
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockCornerStyle")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(dropdown.value === "rounded" && plate.radius > 0,
         "The rounded selection should restore the live Dock corner radius")
       var sizeSlider = findNamedObject(dock.settingsPanel.contentItem, "dockSizeLevel")
@@ -1873,7 +1947,7 @@ ShellRoot {
       return true
     }},
     { name: "coordinate the Dock fill and outline in dark and light themes", run: function() {
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
       var background = Commons.Color.background
       var foreground = Commons.Color.foreground
@@ -1923,7 +1997,7 @@ ShellRoot {
     { name: "preview Dock background transparency without saving", run: function() {
       Commons.Style.reduceMotion = true
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(slider && slider.value === 10 && Math.abs(plate.color.a - 0.9) < 0.01,
         "The unchanged appearance should default to 10 percent transparency")
       slider.moved(100)
@@ -1942,7 +2016,7 @@ ShellRoot {
         return false
       }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundTransparency")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(slider.value === 65 && Math.abs(plate.color.a - 0.35) < 0.01,
         "The slider and background should agree with the saved percentage")
       return true
@@ -1955,8 +2029,8 @@ ShellRoot {
       Commons.Style.reduceMotion = false
       extensionWindow.revealed = true
       testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur false" })
-      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var backdrop = findNamedObject(extensionWindow, "dockBackdrop")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(!extensionWindow.backgroundBlurRegion && !backdrop.item && Math.abs(plate.color.a - 0.35) < 0.01,
         "Follow system should use translucency while the compositor's blur is disabled")
       testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur true" })
@@ -1974,8 +2048,8 @@ ShellRoot {
     { name: "request manual blur with animations disabled", run: function() {
       if (dock.preferences.backgroundStyle !== "blur") return false
       var region = extensionWindow.backgroundBlurRegion
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
-      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
+      var backdrop = findNamedObject(extensionWindow, "dockBackdrop")
       expect(backdrop.item?.backdropNamespace === "harryxu-panel-blur-backdrop",
         "Explicit blur should map the layer that can enable Hyprland blur")
       expect(region && region.radius > 0 && region.radius < plate.radius && region.width < plate.width
@@ -2006,7 +2080,7 @@ ShellRoot {
       if (dock.preferences.backgroundStyle !== "translucent") return false
       Commons.Style.reduceMotion = false
       expect(!extensionWindow.backgroundBlurRegion, "Translucent mode should never request blur")
-      expect(!findNamedObject(extensionWindow.contentItem, "dockBackdrop").item,
+      expect(!findNamedObject(extensionWindow, "dockBackdrop").item,
         "Translucent mode should leave the blur layer unmapped")
       var dropdown = findNamedObject(dock.settingsPanel.contentItem, "dockBackgroundStyle")
       dropdown.value = "system"
@@ -2015,7 +2089,7 @@ ShellRoot {
     }},
     { name: "save the system background mode", run: function() {
       if (dock.preferences.backgroundStyle !== "system") return false
-      var backdrop = findNamedObject(extensionWindow.contentItem, "dockBackdrop")
+      var backdrop = findNamedObject(extensionWindow, "dockBackdrop")
       expect(!extensionWindow.backgroundBlurRegion && !backdrop.item,
         "Returning to Follow system with compositor blur off should produce a translucent background")
       testCompositor.rawEvent({ name: "custom", data: "harryxu.dogedock blur true" })
@@ -2033,7 +2107,7 @@ ShellRoot {
         return false
       }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       expect(slider && slider.integer && slider.minimum === 0 && slider.maximum === 5 && slider.step === 1,
         "The outline slider should have six integer positions")
       expect(slider.value === 2 && plate.border.width === 2,
@@ -2055,7 +2129,7 @@ ShellRoot {
         return false
       }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       slider.released(0)
       expect(slider.value === 0 && plate.border.width === 0
         && dock.preferences.displayedBorderWidth === dock.preferences.borderWidth,
@@ -2068,7 +2142,7 @@ ShellRoot {
         return false
       }
       var slider = findNamedObject(dock.settingsPanel.contentItem, "dockBorderWidth")
-      var plate = findNamedObject(extensionWindow.contentItem, "dockPlate")
+      var plate = findNamedObject(extensionWindow, "dockPlate")
       slider.adjust(1)
       expect(slider.value === 1 && plate.border.width === 1, "Keyboard adjustment should use one-pixel steps")
       slider.released(5)
@@ -2095,9 +2169,9 @@ ShellRoot {
     }},
     { name: "open the Trash menu's Open action in Folio", run: function() {
       if (!mimeDefaults.saved || !trashSlot() || trash.openTrash.running) return false
-      extensionWindow.openExtensionMenu(trashSlot())
-      findControl(extensionWindow.anchoredView, "text", "Open").clicked()
-      expect(!extensionWindow.anchoredView, "Open should dismiss the Trash menu")
+      extensionWindow.popup.openExtensionMenu(trashSlot())
+      findControl(extensionWindow.popup.anchoredView, "text", "Open").clicked()
+      expect(!extensionWindow.popup.anchoredView, "Open should dismiss the Trash menu")
       return true
     }},
     { name: "finish launching the default file manager", run: function() {
