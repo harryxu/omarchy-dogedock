@@ -20,7 +20,7 @@ THUMBNAIL_BYTES = 512 * 1024
 THUMBNAIL_EDGE = 256
 
 
-def read_icon(path, limit, bundle=None):
+def read_regular_file(path, limit, bundle=None):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as file:
         info = os.fstat(fd)
@@ -48,7 +48,7 @@ def app_image_icon(bundle, directory):
         icon = (bundle / ".DirIcon").resolve(strict=True)
         if not icon.is_relative_to(bundle):
             return None
-        content = read_icon(icon, ICON_BYTES, bundle)
+        content = read_regular_file(icon, ICON_BYTES, bundle)
         if not bounded_png(content, ICON_BYTES, ICON_EDGE):
             return None
 
@@ -71,7 +71,7 @@ def app_image_icon(bundle, directory):
         try:
             publish(path, content)
         except FileExistsError:
-            if read_icon(path, THUMBNAIL_BYTES) != content:
+            if read_regular_file(path, THUMBNAIL_BYTES) != content:
                 return None
         return path
     except (OSError, RuntimeError, subprocess.SubprocessError):
@@ -103,13 +103,38 @@ def mount_field(value):
     return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), value)
 
 
+def fuse_image_source(root, device, basename):
+    # A detached runtime can lose APPIMAGE and the original working directory.
+    # Match its open FUSE connection to this mount, even with same-name images.
+    if not re.fullmatch(r"0:[0-9]+", device):
+        return None
+    connection = device.split(":")[1]
+    for runtime in root.iterdir():
+        if not runtime.name.isdecimal():
+            continue
+        try:
+            image = (runtime / "exe").readlink()
+            if image.name != basename:
+                continue
+            for fd in (runtime / "fd").iterdir():
+                if fd.readlink() != Path("/dev/fuse"):
+                    continue
+                info = (runtime / "fdinfo" / fd.name).read_text()
+                if re.search(rf"^fuse_connection:\s*{connection}$", info, re.MULTILINE):
+                    if (runtime / "exe").samefile(image) and launchable(image):
+                        return image
+        except OSError:
+            continue
+    return None
+
+
 def app_image_source(process, bundle):
     try:
         fields = (process / "environ").read_bytes().split(b"\0")
         values = dict(field.split(b"=", 1) for field in fields if field.startswith((b"APPDIR=", b"APPIMAGE=")))
         path = Path(os.fsdecode(values.get(b"APPIMAGE", b"")))
         if Path(os.fsdecode(values.get(b"APPDIR", b""))) == bundle and launchable(path):
-            return path
+            return path, True
     except OSError:
         pass
 
@@ -125,12 +150,17 @@ def app_image_source(process, bundle):
                 continue
             source = Path(mount_field(fields[1]))
             if not source.is_absolute() and len(source.parts) == 1:
-                source = (process / "cwd").readlink() / source
+                runtime_image = fuse_image_source(process.parent, mount.split()[2], source.name)
+                if runtime_image:
+                    return runtime_image, True
+                # A cwd guess is suitable for a user-confirmed preview only.
+                candidate = (process / "cwd").readlink() / source
+                return (candidate if launchable(candidate) else None), False
             if launchable(source):
-                return source
+                return source, True
     except OSError:
         pass
-    return None
+    return None, False
 
 
 def proc_root():
@@ -139,12 +169,19 @@ def proc_root():
     return path if configured and path.is_absolute() else Path("/proc")
 
 
-def app_image(pid):
+def app_image(pid, app_id, need_icon):
     process = proc_root() / pid
     try:
         bundle = app_image_bundle(process)
         if bundle is not None:
-            source = app_image_source(process, bundle)
+            source, verified = app_image_source(process, bundle)
+            if verified and app_id:
+                try:
+                    refresh_launcher(bundle, source, app_id)
+                except (OSError, ValueError):
+                    pass  # A missing or unreadable launcher must not prevent icon discovery.
+            if not need_icon:
+                return None
             runtime = Path(os.environ.get("XDG_RUNTIME_DIR", ""))
             icon = app_image_icon(bundle, runtime / "dogedock-appimages") if runtime.is_absolute() else None
             return {"icon": icon.as_uri() if icon else "",
@@ -163,23 +200,35 @@ def launcher_prefix(name):
 
 
 def preview(pid, app_id):
-    from gi.repository import GLib
-
     process = proc_root() / pid
     bundle = app_image_bundle(process)
-    source = app_image_source(process, bundle) if bundle else None
+    source, _ = app_image_source(process, bundle) if bundle else (None, False)
     if not source:
         raise ValueError("AppImage file unavailable")
+    details, _ = launcher_details(bundle, source, app_id)
+    return bundle, details
+
+
+def launcher_details(bundle, source, app_id):
+    from gi.repository import GLib
+
+    bundled_class = ""
     base_name = name = source.stem
     for desktop in sorted(bundle.glob("*.desktop")):
         try:
-            if not desktop.is_file() or desktop.stat().st_size > 64 * 1024:
+            resolved = desktop.resolve(strict=True)
+            if not resolved.is_relative_to(bundle):
+                continue
+            content = read_regular_file(resolved, 64 * 1024, bundle)
+            if not content:
                 continue
             entry = GLib.KeyFile()
-            entry.load_from_file(str(desktop), GLib.KeyFileFlags.NONE)
+            entry.load_from_bytes(GLib.Bytes.new(content), GLib.KeyFileFlags.NONE)
             name = entry.get_locale_string("Desktop Entry", "Name", None).strip() or name
             if "Name" in entry.get_keys("Desktop Entry")[0]:
                 base_name = entry.get_string("Desktop Entry", "Name")
+            if "StartupWMClass" in entry.get_keys("Desktop Entry")[0]:
+                bundled_class = entry.get_string("Desktop Entry", "StartupWMClass").strip()
             break
         except (GLib.Error, OSError):
             continue
@@ -193,12 +242,12 @@ def preview(pid, app_id):
         raise FileExistsError(legacy)
     prefix = launcher_prefix(base_name) or launcher_prefix(source.stem) or "appimage"
     destination = directory / f"{prefix}-{digest}.desktop"
-    return bundle, {
+    return {
         "name": " ".join(name.split()),
         "source": str(source),
         "destination": str(destination),
         "appId": " ".join(app_id.split()),
-    }
+    }, bundled_class
 
 
 def publish(path, content):
@@ -210,12 +259,8 @@ def publish(path, content):
         os.link(staged.name, path)
 
 
-def create(bundle, details):
+def launcher_bytes(details, icon, managed=True):
     from gi.repository import GLib
-
-    destination = Path(details["destination"])
-    if os.path.lexists(destination):
-        raise FileExistsError(destination)
 
     entry = GLib.KeyFile()
     group = "Desktop Entry"
@@ -227,18 +272,80 @@ def create(bundle, details):
     # Gio checks the first word before expanding %% in arguments.
     entry.set_string(group, "Exec", '/usr/bin/env -- "' + executable + '"')
 
-    icon = app_image_icon(bundle, destination.parent.parent / "icons/dogedock-appimages")
     if icon:
         entry.set_string(group, "Icon", str(icon))
 
     data, _ = entry.to_data()
-    publish(destination, data.encode("utf-8"))
+    content = data.encode("utf-8")
+    if managed:
+        content += b"X-DogeDock-SHA256=" + hashlib.sha256(content).hexdigest().encode() + b"\n"
+    return content
+
+
+def create(bundle, details):
+    destination = Path(details["destination"])
+    if os.path.lexists(destination):
+        raise FileExistsError(destination)
+    icon = app_image_icon(bundle, destination.parent.parent / "icons/dogedock-appimages")
+    publish(destination, launcher_bytes(details, icon))
+
+
+def refresh_launcher(bundle, source, app_id):
+    from gi.repository import GLib
+
+    if not re.fullmatch(r"[\w.+-]{1,255}", app_id):
+        return
+    details, bundled_class = launcher_details(bundle, source, app_id)
+    if bundled_class and bundled_class != app_id:
+        return
+    path = Path(details["destination"])
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1:
+        return
+    original = read_regular_file(path, 64 * 1024)
+    if not original:
+        return
+    entry = GLib.KeyFile()
+    group = "Desktop Entry"
+    try:
+        entry.load_from_bytes(GLib.Bytes.new(original), GLib.KeyFileFlags.NONE)
+        old_class = entry.get_string(group, "StartupWMClass")
+        keys = entry.get_keys(group)[0]
+        icon = entry.get_string(group, "Icon") if "Icon" in keys else None
+    except GLib.Error:
+        return
+    if old_class == app_id:
+        return
+
+    # Reproduce the exact generated file, including Exec quoting and the path digest.
+    # For pre-checksum launchers require independent bundle and thumbnail evidence.
+    managed = "X-DogeDock-SHA256" in keys
+    if not managed:
+        if not bundled_class or not icon or launcher_prefix(old_class) != launcher_prefix(details["name"]):
+            return
+        thumbnail = Path(icon)
+        if thumbnail.parent != path.parent.parent / "icons/dogedock-appimages":
+            return
+        content = read_regular_file(thumbnail, THUMBNAIL_BYTES)
+        if not content or thumbnail.name != hashlib.sha256(content).hexdigest() + ".png":
+            return
+    if original != launcher_bytes(dict(details, appId=old_class), icon, managed):
+        return
+
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".dogedock-") as directory:
+        staged = Path(directory) / "launcher"
+        staged.write_bytes(launcher_bytes(details, icon))
+        staged.chmod(stat.S_IMODE(info.st_mode) & 0o777)
+        current = path.lstat()
+        if current.st_ino == info.st_ino and current.st_ctime_ns == info.st_ctime_ns:
+            os.replace(staged, path)
 
 
 if __name__ == "__main__":
     mode, *args = sys.argv[1:]
     if mode == "probe":
-        print(json.dumps({pid: app_image(pid) for pid in args if pid.isascii() and pid.isdecimal()}))
+        print(json.dumps({pid: app_image(str(pid), app_id, need_icon)
+                          for pid, app_id, need_icon in json.loads(args[0]) if isinstance(pid, int) and pid > 0}))
     else:
         pid, app_id, *expected = args
         try:

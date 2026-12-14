@@ -59,39 +59,50 @@ Item {
   DockProcess {
     id: probeProcess
 
-    readonly property string candidatePids: JSON.stringify(Array.from(new Set(root.trackedWindows
-      .filter(function(window) {
-        return window.appImageCandidate && window.pid > 0 && (window.workspaceId >= 1 || window.minimized)
-      }).map(function(window) { return window.pid }))).sort())
+    // Cache by process and class. A window can acquire its app ID after mapping.
+    readonly property string candidates: {
+      var byPid = {}
+      for (var window of root.trackedWindows) {
+        if (!(window.pid > 0 && (window.workspaceId >= 1 || window.minimized))) continue
+        if (!window.appImageCandidate && !window.appImageClass) continue
+        var previous = byPid[window.pid]
+        var appId = window.appImageClass
+        if (previous && previous[1] !== appId) appId = ""
+        byPid[window.pid] = [window.pid, appId, window.appImageCandidate || !!(previous && previous[2])]
+      }
+      return JSON.stringify(byPid)
+    }
     property var results: ({})
+    property var checked: ({})
     property var requested: []
 
     script: "AppImages.py"
-    args: ["probe"].concat(requested.map(String))
+    args: ["probe", JSON.stringify(requested)]
 
     function runProbe() {
       if (running) return
-      var pids = JSON.parse(candidatePids)
+      var candidatesByPid = JSON.parse(candidates)
       var current = {}
       var pending = []
-      for (var i = 0; i < pids.length; i++) {
-        var pid = pids[i]
-        if (Object.prototype.hasOwnProperty.call(results, pid)) current[pid] = results[pid]
-        else pending.push(pid)
+      for (var pid in candidatesByPid) {
+        var request = candidatesByPid[pid]
+        if (JSON.stringify(checked[pid]) === JSON.stringify(request)) current[pid] = results[pid]
+        else pending.push(request)
       }
+      checked = candidatesByPid
       if (Object.keys(current).length !== Object.keys(results).length) results = current
       if (!pending.length) return
       requested = pending
       running = true
     }
 
-    onCandidatePidsChanged: Qt.callLater(runProbe)
+    onCandidatesChanged: Qt.callLater(runProbe)
     Component.onCompleted: Qt.callLater(runProbe)
     onFinished: function(ok, found) {
       var data = ok && found ? found : {}
       var current = Object.assign({}, results)
       for (var i = 0; i < requested.length; i++) {
-        var pid = requested[i]
+        var pid = requested[i][0]
         current[pid] = data[pid] || null
       }
       results = current

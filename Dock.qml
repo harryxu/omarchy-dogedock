@@ -66,12 +66,16 @@ Item {
         titles: [ipc.initialTitle, toplevel.title, ipc.title, toplevels[i].title]
       }, entries, options)
       var entry = match ? match.entry : null
-      var fallbackId = toplevel.appId || ipc["class"] || ipc.initialClass || ipc.initialTitle || toplevel.title || ""
+      var windowClass = toplevel.appId || ipc["class"] || ipc.initialClass || ""
+      var fallbackId = windowClass || ipc.initialTitle || toplevel.title || ""
       var workspace = toplevels[i].workspace
       windows.push({
         key: entry ? DockModel.normalizeId(entry.id) : fallbackId,
         hasEntry: !!entry && !entry.noDisplay,
         appImageCandidate: !entry && !!fallbackId,
+        // A title or heuristic match can hide a stale AppImage launcher.
+        appImageClass: !entry || (entry.startupClass !== windowClass
+          && /-[0-9a-f]{24}$/.test(DockModel.normalizeId(entry.id))) ? windowClass : "",
         forceQuitEligible: !!match && match.forceQuitEligible,
         workspaceId: workspace ? workspace.id : -1,
         minimized: !!workspace && DockModel.isMinimizedWorkspace(workspace.name),

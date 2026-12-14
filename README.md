@@ -50,6 +50,7 @@ Right-click the app launcher and choose **Settings** to change the Dock's positi
 - App icons are sized and centered by their visible artwork, ignoring transparent padding and faint shadows. They keep their proportions and stay at full opacity, including while launching or when a pinned app is closed.
 - Hovering keeps the arrow cursor and icon size unchanged. An app's name appears immediately in a themed tooltip; on a bottom dock, it appears above the icon.
 - For a running AppImage without a launcher, right-click its Dock icon and choose **Create Launcher…**. Review the AppImage and launcher paths, then confirm. The app is now available in the app grid, and you can select **Keep in Dock** from its right-click menu.
+- When an AppImage opens with a new window class, DogeDock checks the running AppImage path and updates `StartupWMClass` in its unmodified launcher. Editing the launcher disables automatic updates. Older launchers without a checksum are updated only when the original layout, name, cached icon and bundled window class confirm the match.
 - Clicking a running app brings its window to the front, including from another workspace, without moving the pointer.
 - Drag local files or folders from a file manager onto an app. A target highlights when its desktop entry accepts file or URI arguments or declares D-Bus activation. The app decides which items it can open. Drag to the screen edge to reveal an auto-hidden Dock.
 

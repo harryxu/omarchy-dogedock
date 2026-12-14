@@ -94,7 +94,7 @@ def prepare_fixture(root, initial_position="left", private_settings=None, need_a
             (process / "exe").symlink_to(executable)
         (bundle / "AppRun").touch()
         (bundle / "portable-editor.desktop").write_text(
-            "[Desktop Entry]\nType=Application\nName=Portable Editor\nExec=AppRun\n", encoding="utf-8",
+            "[Desktop Entry]\nType=Application\nName=Portable Editor\nStartupWMClass=portable-ide\nExec=AppRun\n", encoding="utf-8",
         )
         image = root / "Portable # Editor 100%.AppImage"
         image.write_bytes(b"\x7fELF\0\0\0\0AI\x02")
@@ -102,7 +102,20 @@ def prepare_fixture(root, initial_position="left", private_settings=None, need_a
         (root / "proc/103/environ").write_bytes(os.fsencode(f"APPDIR={no_icon_bundle}\0APPIMAGE={image}\0"))
         process = root / "proc/101"
         (process / "environ").write_bytes(b"")
-        (process / "cwd").symlink_to(root, target_is_directory=True)
+        # A detached runtime only exposes a basename. The cwd has a different
+        # executable of that name, and another FUSE mount uses it too.
+        other = root / "other" / image.name
+        other.parent.mkdir()
+        shutil.copy(image, other)
+        cwd = root / "proc/101/cwd"
+        cwd.symlink_to(other.parent)
+        for pid, source, connection in ((201, other, 910), (202, image, 91)):
+            runtime = root / "proc" / str(pid)
+            (runtime / "fd").mkdir(parents=True)
+            (runtime / "fdinfo").mkdir()
+            (runtime / "exe").symlink_to(source)
+            (runtime / "fd/5").symlink_to("/dev/fuse")
+            (runtime / "fdinfo/5").write_text(f"fuse_connection:\t{connection}\n")
         mount = str(bundle).replace(" ", r"\040")
         source = image.name.replace(" ", r"\040")
         (process / "mountinfo").write_text(
@@ -380,6 +393,50 @@ def check_folio_launcher_reveal(root, lookup, launcher):
     assert json.loads(recorded.read_text(encoding="utf-8")) == [launcher.as_uri()]
 
 
+def check_launcher_refresh(root, environment, helper, launcher):
+    original = launcher.read_bytes()
+    assert b"X-DogeDock-SHA256=" in original
+    old = original.split(b"X-DogeDock-SHA256=")[0].replace(b"StartupWMClass=portable-ide", b"StartupWMClass=portable-editor")
+
+    def probe(app_id="portable-ide"):
+        subprocess.run([*helper, "probe", json.dumps([[101, app_id, False]])],
+                       env=environment, check=True, timeout=5, stdout=subprocess.PIPE)
+
+    for protected in (original.replace(b"portable-ide", b"custom-class"),
+                      old + b"Comment=My launcher\n", old.replace(b"Exec=", b"Exec=other "),
+                      old.replace(b"dogedock-appimages", b"other-icons")):
+        launcher.write_bytes(protected)
+        probe()
+        assert launcher.read_bytes() == protected
+
+    target = root / "manual.desktop"
+    target.write_bytes(old)
+    launcher.unlink()
+    launcher.symlink_to(target)
+    probe()
+    assert launcher.is_symlink() and target.read_bytes() == old
+    launcher.unlink()
+    probe()
+    assert not launcher.exists(), "Probing must never create launchers"
+
+    launcher.write_bytes(old)
+    connection = root / "proc/202/fdinfo/5"
+    cwd = root / "proc/101/cwd"
+    cwd.unlink()
+    cwd.symlink_to(root)
+    connection.write_text("fuse_connection:\t910\n")
+    probe()
+    assert launcher.read_bytes() == old, "A basename and cwd alone must not authorize an update"
+    connection.write_text("fuse_connection:\t91\n")
+    probe("helper-window")
+    assert launcher.read_bytes() == old
+    probe()
+    assert launcher.read_bytes() == original, "Upgrade the exact legacy launcher in place"
+    before = launcher.stat()
+    probe()
+    assert launcher.stat().st_ino == before.st_ino and launcher.stat().st_mtime_ns == before.st_mtime_ns
+
+
 def check_rejected_app_image_icons(root, environment, helper):
     bundle = root / ".mount_portable editor"
     icon = bundle / ".DirIcon"
@@ -401,7 +458,7 @@ def check_rejected_app_image_icons(root, environment, helper):
         icon.symlink_to(target)
         data = root / "rejected-icon-data" / Path(target).name
         env = environment | {"XDG_DATA_HOME": str(data)}
-        result = json.loads(subprocess.check_output([*helper, "probe", "101"], env=env, timeout=5))["101"]
+        result = json.loads(subprocess.check_output([*helper, "probe", json.dumps([[101, "", True]])], env=env, timeout=5))["101"]
         assert result == {"pid": 101, "source": str(root / "Portable # Editor 100%.AppImage"), "icon": ""}, target
         request = subprocess.check_output([*helper, "preview", "101", "portable-editor"], env=env, text=True, timeout=5)
         subprocess.run([*helper, "create", "101", "portable-editor", request], env=env, timeout=5, check=True)
@@ -445,7 +502,7 @@ def run_core_suite(root):
     assert re.fullmatch(r"portable-editor-[0-9a-f]{24}\.desktop", launcher.name), launcher
     entry = Gio.DesktopAppInfo.new_from_filename(str(launcher))
     assert entry.get_name() == "Portable Editor"
-    assert entry.get_startup_wm_class() == "portable-editor"
+    assert entry.get_startup_wm_class() == "portable-ide"
     icon = Path(entry.get_string("Icon"))
     assert icon.is_relative_to(root / "data/icons")
     thumbnail = icon.read_bytes()
@@ -476,6 +533,7 @@ def run_core_suite(root):
     )
     assert duplicate.returncode != 0 and not launcher.exists() and legacy.read_bytes() == original
     legacy.rename(launcher)
+    check_launcher_refresh(root, environment, helper, launcher)
     check_rejected_app_image_icons(root, environment, helper)
 
     # Substitute the disposable AppImage with an executable marker to verify

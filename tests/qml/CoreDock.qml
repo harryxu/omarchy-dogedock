@@ -315,6 +315,22 @@ ShellRoot {
         expect(!dock.itemFor(key), "The unpinned AppImage slot should close with its window")
         return true
       }},
+      { name: "reopen an AppImage with a changed class and matching title", run: function() {
+        testCompositor.setToplevels([
+          { wayland: { appId: "portable-ide", title: "Portable Editor" },
+            workspace: { id: 1 }, lastIpcObject: { pid: 101 } },
+        ])
+        expect(dock.trackedWindows[0].hasEntry, "The title should already match the older launcher")
+        return true
+      }},
+      { name: "refresh the launcher class while the AppImage is running", run: function() {
+        var item = dock.items.find(function(candidate) {
+          return candidate.windows.length && candidate.windows[0].pid === 101
+        })
+        if (!item || dock.entryFor(item)?.startupClass !== "portable-ide") return false
+        testCompositor.setToplevels([])
+        return true
+      }},
       { name: "list app windows above actions and activate the selected window", run: function() {
         var appId = firstWindow.appId
         testCompositor.setToplevels([

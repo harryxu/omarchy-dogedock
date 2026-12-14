@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refresh unmodified AppImage launchers when an update changes the window class so app switchers can still find the icon.
+
 ## v0.6.7
 
 - Prevent file managers opened from the Dock’s Trash menu from filling temporary storage with logs.
