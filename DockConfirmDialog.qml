@@ -26,25 +26,29 @@ Item {
 
   readonly property Component resolvedSurfaceComponent: surfaceComponent
     || Qt.createComponent(Qt.resolvedUrl("DockOverlaySurface.qml"), Component.PreferSynchronous)
-  readonly property var window: surfaceLoader.item
+  readonly property bool active: open && !!targetScreen && !!resolvedSurfaceComponent
+  property var window: null
   readonly property Item contentItem: window ? window.contentItem : null
 
   signal confirmed()
   signal dismissed()
 
-  Loader {
-    id: surfaceLoader
-
-    active: root.open && !!root.targetScreen && !!root.resolvedSurfaceComponent
-    sourceComponent: root.resolvedSurfaceComponent
-    onLoaded: {
-      item.targetScreen = Qt.binding(function() { return root.targetScreen })
-      item.surfaceNamespace = Qt.binding(function() { return root.surfaceNamespace })
-      item.open = Qt.binding(function() { return root.open })
-      item.maxWidth = Qt.binding(function() { return root.maxWidth })
-      item.cardComponent = cardComponent
-      item.dismissed.connect(root.dismissed)
+  onActiveChanged: {
+    if (!active) {
+      if (window) window.destroy()
+      window = null
+      return
     }
+
+    // The surface requires these properties before construction completes.
+    window = resolvedSurfaceComponent.createObject(root, {
+      targetScreen: Qt.binding(function() { return root.targetScreen }),
+      surfaceNamespace: Qt.binding(function() { return root.surfaceNamespace }),
+      open: Qt.binding(function() { return root.open }),
+      maxWidth: Qt.binding(function() { return root.maxWidth }),
+      cardComponent: cardComponent
+    })
+    if (window) window.dismissed.connect(root.dismissed)
   }
 
   Component {

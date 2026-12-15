@@ -68,35 +68,36 @@ Scope {
     }
   }
 
+  component TestOverlay: FloatingWindow {
+    id: surface
+
+    property var targetScreen: null
+    property string surfaceNamespace: ""
+    property bool open: false
+    property int maxWidth: 370
+    property Component cardComponent: null
+
+    signal dismissed()
+    signal shown()
+
+    screen: targetScreen
+    visible: open && !!targetScreen
+    implicitWidth: Math.min(Commons.Style.space(maxWidth), targetScreen ? targetScreen.width : Commons.Style.space(maxWidth))
+    implicitHeight: cardLoader.item ? Math.ceil(cardLoader.item.implicitHeight) : 0
+    color: "transparent"
+    onVisibleChanged: if (visible) shown()
+
+    Loader {
+      id: cardLoader
+
+      anchors.fill: parent
+      sourceComponent: surface.cardComponent
+    }
+  }
+
   Component {
     id: testOverlaySurface
-
-    FloatingWindow {
-      id: surface
-
-      property var targetScreen: null
-      property string surfaceNamespace: ""
-      property bool open: false
-      property int maxWidth: 370
-      property Component cardComponent: null
-
-      signal dismissed()
-      signal shown()
-
-      screen: targetScreen
-      visible: open && !!targetScreen
-      implicitWidth: Math.min(Commons.Style.space(maxWidth), targetScreen ? targetScreen.width : Commons.Style.space(maxWidth))
-      implicitHeight: cardLoader.item ? Math.ceil(cardLoader.item.implicitHeight) : 0
-      color: "transparent"
-      onVisibleChanged: if (visible) shown()
-
-      Loader {
-        id: cardLoader
-
-        anchors.fill: parent
-        sourceComponent: surface.cardComponent
-      }
-    }
+    TestOverlay {}
   }
 
   Doge.Dock {
@@ -106,7 +107,13 @@ Scope {
     manifest: ({ id: "harryxu.dogedock" })
     compositor: testCompositor
     dockWindowComponent: testDockSurface
-    overlaySurfaceComponent: testOverlaySurface
+    overlaySurfaceComponent: TestOverlay {
+      required targetScreen
+      required surfaceNamespace
+      required open
+      required maxWidth
+      required cardComponent
+    }
   }
 
   Window {
