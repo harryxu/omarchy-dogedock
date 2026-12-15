@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+## v0.7.0
+
 - Refresh unmodified AppImage launchers when an update changes the window class so app switchers can still find the icon.
+- Improve detection of AppImages that keep running after their original launcher exits.
+- Release the Trash confirmation window as soon as you dismiss it.
+
+[Compare v0.6.7 and v0.7.0](https://github.com/harryxu/omarchy-dogedock/compare/v0.6.7...v0.7.0)
 
 ## v0.6.7
 
