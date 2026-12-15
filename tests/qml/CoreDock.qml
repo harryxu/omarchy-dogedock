@@ -178,6 +178,7 @@ ShellRoot {
         expect(Commons.IpcRegistry.call("omarchy.dock", "apps", []).ran, "The existing apps IPC should be registered")
         expect(shellApi.toggledMenu.join(",") === "harryxu.dogedock,{}" && launcher.opened,
           "The apps IPC should open the DogeDock menu through the shell")
+        expect(launcher.panelContentItem && launcher.panelView, "The app grid should load its panel into the window")
         expect(launcher.apps.length === 2, "Opening the launcher should show both fixture apps")
         launcher.setFilter("browser")
         launcher.select(10)

@@ -18,23 +18,35 @@ QtObject {
   readonly property ShellScreen screen: targetScreen
   readonly property int maxWidth: 370
   readonly property int implicitWidth: Math.min(Style.space(maxWidth), targetScreen ? targetScreen.width : Style.space(maxWidth))
-  readonly property int implicitHeight: surfaceLoader.item ? surfaceLoader.item.implicitHeight : 0
-  readonly property Item contentItem: surfaceLoader.item ? surfaceLoader.item.contentItem : null
+  readonly property int implicitHeight: window ? window.implicitHeight : 0
+  readonly property Item contentItem: window ? window.contentItem : null
 
   signal accepted(bool dontAskAgain)
 
   function dismiss() { targetScreen = null }
 
-  property Loader surfaceLoader: Loader {
-    active: !!dialog.targetScreen && !!dialog.resolvedSurfaceComponent
-    sourceComponent: dialog.resolvedSurfaceComponent
-    onLoaded: {
-      item.targetScreen = Qt.binding(function() { return dialog.targetScreen })
-      item.open = Qt.binding(function() { return !!dialog.targetScreen })
-      item.maxWidth = dialog.maxWidth
-      item.cardComponent = dialog.cardComponent
-      item.dismissed.connect(dialog.dismiss)
+  property var window: null
+
+  onVisibleChanged: {
+    if (!visible) {
+      if (window) window.destroy()
+      window = null
+      return
     }
+
+    // Supply required properties at construction, then show once the card can receive focus.
+    window = resolvedSurfaceComponent.createObject(dialog, {
+      targetScreen: Qt.binding(function() { return dialog.targetScreen }),
+      open: false,
+      maxWidth: dialog.maxWidth,
+      cardComponent: dialog.cardComponent
+    })
+    if (!window) {
+      dialog.dismiss()
+      return
+    }
+    window.dismissed.connect(dialog.dismiss)
+    window.open = true
   }
 
   property Component cardComponent: Component {
@@ -52,7 +64,7 @@ QtObject {
       Keys.onEscapePressed: dialog.dismiss()
 
       Connections {
-        target: dialog.surfaceLoader.item
+        target: dialog.window
         function onShown() {
           dontAskAgainToggle.checked = false
           cancelButton.forceActiveFocus()
@@ -171,6 +183,7 @@ QtObject {
               id: cancelButton
 
               text: Commons.I18n.t("common.cancel")
+              focus: true
               foreground: Commons.Color.popups.text
               bordered: true
               focusable: true

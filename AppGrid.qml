@@ -25,7 +25,8 @@ Item {
     Math.floor((targetScreen.width - cardWidth) / 2),
     Math.floor((targetScreen.height - cardHeight) / 2)) : Qt.point(0, 0)
   property var panelView: null
-  readonly property Item panelContentItem: overlayLoader.item ? overlayLoader.item.panelContentItem : null
+  property Item overlay: null
+  readonly property Item panelContentItem: overlay ? overlay.panelContentItem : null
   // While an app is dragged out toward the dock, the grid steps aside so the
   // dock shows through, and the app's icon follows the pointer. The grid keeps
   // the pointer for as long as the button is held, and tells the dock where it
@@ -220,12 +221,8 @@ Item {
     }
   }
 
-  Loader {
-    id: overlayLoader
-
-    active: !!root.resolvedSurface
-    sourceComponent: root.resolvedSurface
-    onLoaded: item.grid = root
+  Component.onCompleted: {
+    root.overlay = root.resolvedSurface.createObject(root, { grid: root })
   }
 
   readonly property Component panelComponent: Component {

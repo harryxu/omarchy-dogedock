@@ -71,11 +71,11 @@ Scope {
   component TestOverlay: FloatingWindow {
     id: surface
 
-    property var targetScreen: null
+    required property ShellScreen targetScreen
     property string surfaceNamespace: ""
-    property bool open: false
-    property int maxWidth: 370
-    property Component cardComponent: null
+    required property bool open
+    required property int maxWidth
+    required property Component cardComponent
 
     signal dismissed()
     signal shown()
@@ -108,11 +108,7 @@ Scope {
     compositor: testCompositor
     dockWindowComponent: testDockSurface
     overlaySurfaceComponent: TestOverlay {
-      required targetScreen
       required surfaceNamespace
-      required open
-      required maxWidth
-      required cardComponent
     }
   }
 
@@ -176,7 +172,7 @@ Scope {
     Item {
       id: surface
 
-      property var grid: null
+      required property var grid
       readonly property Item panelContentItem: panel.contentItem
 
       FloatingWindow {

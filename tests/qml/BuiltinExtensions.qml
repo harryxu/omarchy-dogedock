@@ -182,13 +182,14 @@ ShellRoot {
         var confirmation = trash.confirmation
         expect(!extensionWindow.popup.anchoredView && confirmation.visible && confirmation.screen === extensionWindow.screen,
           "The extension should replace its menu with a dialog on the same screen")
+        expect(confirmation.contentItem && confirmation.implicitHeight > 0, "The Trash dialog should render its card")
         expect(confirmation.implicitWidth < confirmation.screen.width && confirmation.implicitHeight < confirmation.screen.height,
           "The confirmation surface should be smaller than the screen")
         var toggle = findControl(confirmation.contentItem, "label", "Don't ask again")
         expect(toggle && !toggle.checked, "Don't ask again should start off")
         toggle.clicked()
         findControl(confirmation.contentItem, "text", "Cancel").clicked()
-        expect(!confirmation.visible && trash.canEmpty && trash.confirmEmpty && !trash.savingConfirmation,
+        expect(!confirmation.visible && !confirmation.contentItem && trash.canEmpty && trash.confirmEmpty && !trash.savingConfirmation,
           "Cancel should close the dialog without emptying Trash or saving the preference")
         return true
       }},
