@@ -441,6 +441,17 @@ ShellRoot {
       { name: "restore the original test dock position", run: function() {
         return extensionWindow.position === "right"
       }},
+      { name: "switch the default file manager to Dolphin", run: function() {
+        mimeDefaults.setText("[Default Applications]\ninode/directory=org.kde.dolphin.desktop;\n")
+        return true
+      }},
+      { name: "open the current folder in a new Dolphin window", run: function() {
+        if (!mimeDefaults.saved) return false
+        extensionWindow.popup.activateExtension(folderSlot(firstFolder))
+        extensionWindow.popup.anchoredView.activateAction("open")
+        expect(!extensionWindow.popup.open, "Opening in Dolphin should close the folder menu")
+        return true
+      }},
       { name: "enable the built-in wallpaper extension from its disabled list row", run: function() {
         var content = dock.settingsPanel.contentItem
         var toggle = findControl(content, "label", "Wallpaper")
@@ -914,6 +925,7 @@ ShellRoot {
       }},
       { name: "select Folio as the fixture's default file manager", run: function() {
         if (dock.extensions.instanceFor("modifier-keys") || dock.extensions.saving) return false
+        mimeDefaults.saved = false
         mimeDefaults.setText("[Default Applications]\ninode/directory=folio.desktop;\n")
         return true
       }},

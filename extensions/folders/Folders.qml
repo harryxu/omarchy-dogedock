@@ -10,6 +10,7 @@ QtObject {
 
   required property var settings
 
+  readonly property string openScript: decodeURIComponent(String(Qt.resolvedUrl("OpenPath.py")).slice("file://".length))
   readonly property string copyScript: decodeURIComponent(String(Qt.resolvedUrl("FolderCopy.py")).slice("file://".length))
   // Qt's themed lookup picks Adwaita's 16x16 PNG for "folder" and upscales it.
   // Use Adwaita's scalable SVG when it exists, otherwise fall back to iconName.
@@ -74,11 +75,7 @@ QtObject {
       required property string path
       required property bool directory
 
-      // GIO may leave the launched app using its standard streams after it exits.
-      // Keep those streams open independently of Quickshell's Process.
-      command: ["bash", "-c", 'if [[ "$3" == directory && ! -d "$1" ]]; then exit 66; fi; '
-        + 'exec gio open "$2" </dev/null >/dev/null 2>&1',
-        "dogedock-folder", path, Util.fileUrl(path), directory ? "directory" : "file"]
+      command: ["/usr/bin/python", root.openScript, path, directory ? "directory" : "file"]
       running: true
 
       onExited: function(exitCode, exitStatus) {

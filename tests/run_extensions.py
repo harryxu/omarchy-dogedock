@@ -298,7 +298,7 @@ QtObject {
 
     bin_dir = root / "bin"
     bin_dir.mkdir()
-    for command in ("folio", "gdbus", "gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
+    for command in ("dolphin", "folio", "gdbus", "gio", "hyprctl", "notify-send", "omarchy", "omarchy-shell"):
         (bin_dir / command).symlink_to(TESTS / "fake_command.py")
     write_json(root / "hyprland-clients.json", [
         {"address": "0xb1", "focusHistoryID": 2},
@@ -599,6 +599,10 @@ def run_builtin_suite(root):
     _, private_config, switcher_config, config_home, environment = prepare_fixture(
         root, initial_position="right", private_settings={"extensions": ["trash"]},
     )
+    (root / "data/applications/org.kde.dolphin.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Test Dolphin\nExec=dolphin %u\nMimeType=inode/directory;\n",
+        encoding="utf-8",
+    )
     stdout = run_quickshell(root, "BuiltinExtensions.qml", "PASS: DogeDock builtin extensions integration", environment)
     settings = json.loads(private_config.read_text(encoding="utf-8"))
     assert settings == {
@@ -648,6 +652,8 @@ def run_builtin_suite(root):
         "directory": str(root / "Menu # directory"), "minutes": 15, "order": "filename", "showDockIcon": False,
         "showWallpaperPreview": False,
     }, wallpaper
+    dolphin_opens = [args for args in calls if args[0] == "dolphin"]
+    assert dolphin_opens == [["dolphin", "--new-window", (root / "First # folder % ready").as_uri()]], dolphin_opens
     folio_opens = [args for args in calls if args[0] == "folio"]
     trash_path = root / "data/Trash/files"
     assert len(folio_opens) == 1 and len(folio_opens[0]) == 2, folio_opens
